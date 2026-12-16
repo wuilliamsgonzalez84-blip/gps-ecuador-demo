@@ -330,6 +330,15 @@ class MainActivity : Activity() {
             }
         })
         layout.addView(Button(this).apply {
+            text = bi("Mensualidades (modo de prueba)","Monthly billing (test mode)")
+            setOnClickListener {
+                val token=customerToken
+                if(token==null){customerStatus.text=tr("Inicia sesión primero");return@setOnClickListener}
+                val url=serverUrl.text.toString().trim()
+                BillingPanel(this@MainActivity,CustomerApi(url),token){customerToken==token&&serverUrl.text.toString().trim()==url}.open()
+            }
+        })
+        layout.addView(Button(this).apply {
             text = tr("Flotas y usuarios autorizados")
             setOnClickListener {
                 val token=customerToken

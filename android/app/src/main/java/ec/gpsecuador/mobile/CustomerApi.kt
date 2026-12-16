@@ -54,6 +54,9 @@ class CustomerApi(private val baseUrl: String) {
         request("/api/customer/phone-position", "POST", JSONObject().put("vehicleId", vehicleId).put("latitude", latitude).put("longitude", longitude).put("recordedAt", recordedAt), token)
     fun history(token: String, vehicleId: Int, from: String, to: String): JSONObject =
         request("/api/customer/history?vehicleId=$vehicleId&from=${URLEncoder.encode(from, "UTF-8")}&to=${URLEncoder.encode(to, "UTF-8")}", token = token)
+    fun billingStatus(token: String): JSONObject = request("/api/customer/billing/status", token=token)
+    fun testCheckout(token: String, cents: Int): JSONObject = request("/api/customer/billing/checkout","POST",JSONObject().put("testOnly",true).put("consent",true).put("expectedMonthlyCents",cents),token)
+    fun cancelTestSubscription(token: String): JSONObject = request("/api/customer/billing/cancel","POST",JSONObject().put("testOnly",true).put("consent",true),token)
     fun delegatedFleets(token: String): JSONObject = request("/api/customer/fleet-access", token=token)
     fun fleetPositions(token: String, id: Long): JSONObject = request("/api/customer/fleet-access/$id/positions", token=token)
     fun fleetMembers(token: String, id: Long): JSONObject = request("/api/customer/fleet-access/$id/members", token=token)

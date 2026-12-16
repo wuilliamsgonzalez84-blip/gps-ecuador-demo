@@ -8,6 +8,7 @@ const {mountPublicShareRoutes,mountPrivateShareRoutes}=require('./share-routes.c
 const {mountRecoveryRoutes}=require('./recovery-routes.cjs');
 const {mountPushRoutes}=require('./push-routes.cjs');
 const {mountFleetAccessRoutes}=require('./fleet-access-routes.cjs');
+const {stripeTestProvider,mountBillingPublic,mountBillingPrivate}=require('./billing-routes.cjs');
 const {promisify}=require('node:util');
 const scrypt=promisify(crypto.scrypt);
 const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
@@ -15,6 +16,8 @@ async function verify(password,stored){const [salt,expected]=String(stored).spli
 function createCustomerRoutes(db,options={}){
   const router=express.Router();
   router.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('X-Content-Type-Options','nosniff');next()});
+  const billing=options.billingProvider===undefined?stripeTestProvider():options.billingProvider;
+  mountBillingPublic(router,db,billing);
   mountSetupRoute(router,db);
   mountRecoveryRoutes(router,db,options.recoveryMailer);
   mountPublicShareRoutes(router,db);
@@ -42,6 +45,7 @@ function createCustomerRoutes(db,options={}){
   mountPrivateShareRoutes(router,db);
   mountPushRoutes(router,db,options.pushEnabled===true);
   mountFleetAccessRoutes(router,db);
+  mountBillingPrivate(router,db,billing);
   mountAlertRoutes(router,db);
   mountVehicleServiceRoutes(router,db);
   mountCommercialRoutes(router,db);

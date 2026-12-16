@@ -41,6 +41,7 @@ async function main(){
    GRANT UPDATE(active,last_fresh_fix_at,last_fresh_report_at,last_fresh_vehicle_id) ON devices TO gps_customer;
    GRANT SELECT,INSERT,DELETE ON customer_fleets,fleet_vehicles TO gps_customer;
    GRANT SELECT,INSERT,UPDATE,DELETE ON public.fleet_members TO gps_customer;
+   GRANT SELECT,INSERT,UPDATE ON public.stripe_test_checkout,public.stripe_test_events,public.stripe_test_invoices TO gps_customer;
    GRANT SELECT,INSERT,UPDATE ON customer_service_plans TO gps_customer;
    GRANT USAGE,SELECT ON SEQUENCE customer_accounts_id_seq,customer_sessions_id_seq,vehicles_id_seq,devices_id_seq,admin_audit_id_seq,customer_fleets_id_seq TO gps_customer;
    GRANT SELECT,INSERT,UPDATE,DELETE ON vehicle_maintenance TO gps_customer;
@@ -68,7 +69,11 @@ async function main(){
  const owner=(await root.query("INSERT INTO customer_accounts(email,password_hash,role) VALUES('admin@example.test','unused','admin') RETURNING id")).rows[0].id;
  const ownerToken=crypto.randomBytes(32).toString('hex');tokens.push(ownerToken);
  await root.query("INSERT INTO customer_sessions(customer_id,token_hash,expires_at) VALUES($1,$2,now()+interval '1 hour')",[owner,crypto.createHash('sha256').update(ownerToken).digest('hex')]);
- const outbox=[];const app=express();app.use('/api/customer',routes(customer,{recoveryMailer:async message=>{outbox.push(message);},pushEnabled:true}));
+ const outbox=[];const app=express();app.use('/api/customer',routes(customer,{recoveryMailer:async message=>{outbox.push(message);},pushEnabled:true,billingProvider:{
+  secret:'whsec_fixture',
+  create:async({attempt,amount})=>({livemode:false,id:'cs_test_'+attempt,url:'https://checkout.stripe.com/c/pay/cs_test_'+attempt,amount_total:amount}),
+  cancel:async id=>({livemode:false,id,status:'canceled'})
+ }}));
  server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});
  const url='http://127.0.0.1:'+server.address().port+'/api/customer';
  async function request(endpoint,index=0,method='GET',body){
@@ -271,6 +276,34 @@ async function main(){
  assert.equal((await request('/admin/customers/'+cid+'/service-plan',2,'PUT',{name:'Base',status:'pending',monthlyCents:1500,renewalDate:'2027-01-01'})).status,200);
  assert.equal((await request('/service-plan',3)).body.plan.monthlyCents,1500);
  assert.equal((await request('/service-plan',1)).body.plan,null);
+ const billReq={consent:true,testOnly:true,expectedMonthlyCents:1500};
+ assert.equal((await request('/billing/checkout',null,'POST',billReq)).status,401);
+ assert.equal((await request('/billing/checkout',3,'POST',{...billReq,testOnly:false})).status,400);
+ assert.equal((await request('/billing/checkout',3,'POST',{...billReq,expectedMonthlyCents:1})).status,409);
+ const bill=await request('/billing/checkout',3,'POST',billReq);assert.equal(bill.status,200);assert.equal(bill.body.testOnly,true);
+ const checkout=(await root.query('SELECT * FROM stripe_test_checkout WHERE customer_id=$1',[cid])).rows[0];
+ assert.equal(checkout.amount_cents,1500);assert.equal((await request('/billing/checkout',3,'POST',billReq)).body.url,bill.body.url);
+ assert.equal((await request('/billing/status',1)).body.subscription,null);
+ async function webhook(event,valid=true){
+   const raw=JSON.stringify(event),t=Math.floor(Date.now()/1000),signature=crypto.createHmac('sha256','whsec_fixture').update(t+'.'+raw).digest('hex');
+   const response=await fetch(url+'/billing/webhook',{method:'POST',headers:{'Content-Type':'application/json','Stripe-Signature':'t='+t+',v1='+(valid?signature:'0'.repeat(64))},body:raw});
+   return response.status;
+ }
+ const eventCreated=Math.floor(Date.now()/1000);
+ const event={id:'evt_checkout_fixture',type:'checkout.session.completed',created:eventCreated,livemode:false,data:{object:{livemode:false,id:checkout.stripe_session,mode:'subscription',payment_status:'paid',subscription:'sub_fixture',metadata:{gps_attempt:checkout.attempt},amount_total:1500,currency:'usd'}}};
+ assert.equal(await webhook(event,false),400);
+ assert.equal(await webhook({...event,livemode:true}),400);
+ assert.equal(await webhook(event),200);assert.equal(await webhook(event),200);
+ assert.equal((await request('/billing/status',3)).body.subscription.status,'active');
+ const invoice={id:'evt_invoice_fixture',type:'invoice.paid',created:eventCreated,livemode:false,data:{object:{livemode:false,id:'in_fixture',subscription:'sub_fixture',amount_paid:1500,currency:'usd'}}};
+ assert.equal(await webhook(invoice),200);assert.equal(await webhook(invoice),200);
+ assert.equal((await request('/billing/status',3)).body.invoices.length,1);
+ assert.equal((await request('/billing/checkout',3,'POST',billReq)).status,409);
+ assert.equal((await request('/billing/cancel',1,'POST',{consent:true,testOnly:true})).status,404);
+ assert.equal((await request('/billing/cancel',3,'POST',{consent:true,testOnly:true})).status,204);
+ assert.equal((await request('/billing/status',3)).body.subscription.status,'canceled');
+ assert.equal((await request('/service-plan',3)).body.plan.status,'pending');
+
  const deviceAdded=await request('/admin/devices',2,'POST',{vehicleId:vid,imei:'000000000000002'});
  assert.equal(deviceAdded.status,201);assert.equal(deviceAdded.body.active,false);
  assert.equal((await request('/admin/devices',0)).status,403);

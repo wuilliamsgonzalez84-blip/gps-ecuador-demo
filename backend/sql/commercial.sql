@@ -63,4 +63,29 @@ CREATE TABLE IF NOT EXISTS fleet_members (
  FOREIGN KEY(fleet_id,owner_id) REFERENCES customer_fleets(id,customer_id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS fleet_members_member_idx ON fleet_members(member_id);
+CREATE TABLE IF NOT EXISTS stripe_test_checkout (
+ attempt TEXT PRIMARY KEY CHECK(attempt ~ '^[a-f0-9]{48}$'),
+ customer_id BIGINT NOT NULL REFERENCES customer_accounts(id) ON DELETE CASCADE,
+ amount_cents INTEGER NOT NULL CHECK(amount_cents BETWEEN 50 AND 10000000),
+ status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','open','active','expired','canceled')),
+ stripe_session TEXT UNIQUE,
+ checkout_url TEXT,
+ stripe_subscription TEXT UNIQUE,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ last_event_at BIGINT NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX IF NOT EXISTS stripe_test_one_current_idx ON stripe_test_checkout(customer_id) WHERE status IN ('pending','open','active');
+CREATE TABLE IF NOT EXISTS stripe_test_events (
+ event_id TEXT PRIMARY KEY,
+ event_type TEXT NOT NULL,
+ received_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS stripe_test_invoices (
+ invoice_id TEXT PRIMARY KEY,
+ checkout_attempt TEXT NOT NULL REFERENCES stripe_test_checkout(attempt) ON DELETE CASCADE,
+ status TEXT NOT NULL CHECK(status IN ('paid','failed')),
+ amount_cents INTEGER NOT NULL CHECK(amount_cents>=0),
+ currency TEXT NOT NULL CHECK(currency='usd'),
+ last_event_at BIGINT NOT NULL
+);
 COMMIT;

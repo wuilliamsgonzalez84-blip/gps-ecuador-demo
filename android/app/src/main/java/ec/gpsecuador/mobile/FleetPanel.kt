@@ -66,7 +66,7 @@ class FleetPanel(private val activity:Activity,private val api:CustomerApi,priva
             val mail=input.text.toString().trim()
             if(!mail.contains("@")){message(tr("Correo inválido."));return@setPositiveButton}
             AlertDialog.Builder(activity).setTitle(tr("Permiso para la flota")).setItems(roleNames){_,i->
-                val detail=if(roleKeys[i]=="manager")tr("Podrá consultar ubicaciones y administrar observadores.")elsetr("Podrá consultar las últimas ubicaciones, sin administrar usuarios.")
+                val detail=if(roleKeys[i]=="manager")tr("Podrá consultar ubicaciones y administrar observadores.") else tr("Podrá consultar las últimas ubicaciones, sin administrar usuarios.")
                 AlertDialog.Builder(activity).setTitle(tr("Confirmar acceso")).setMessage(detail).setNegativeButton(tr("Cancelar"),null).setPositiveButton(tr("Autorizar")){_,_->
                     load({api.grantFleetMember(token,f.getLong("id"),mail,roleKeys[i])}){members(f)}
                 }.show()
