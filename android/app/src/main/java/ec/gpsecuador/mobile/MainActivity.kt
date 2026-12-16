@@ -19,6 +19,31 @@ import java.time.Instant
 
 class MainActivity : Activity() {
     private var customerToken: String? = null
+    private var pendingReport: Pair<String, ByteArray>? = null
+    private fun exportReport(token: String, bytes: ByteArray) {
+        if (customerToken != token) return
+        pendingReport = Pair(token, bytes)
+        try {
+            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_TITLE, "GPS_Ecuador_Reporte.pdf")
+            }, 401)
+        } catch (_: Exception) { pendingReport = null; customerStatus.text = "No se pudo abrir el selector de archivos" }
+    }
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 401) return
+        val report = pendingReport
+        pendingReport = null
+        if (resultCode != RESULT_OK || report == null || report.first != customerToken) return
+        try {
+            val uri = data?.data ?: return
+            val output = contentResolver.openOutputStream(uri) ?: throw IllegalStateException("Archivo no disponible")
+            output.use { it.write(report.second) }
+            customerStatus.text = "Reporte PDF guardado"
+        } catch (_: Exception) { customerStatus.text = "No se pudo guardar el PDF" }
+    }
     private var latestAuthorizedRecordedAt: String = ""
     private var latestAuthorizedVehicleId: Int = 0
     private var pendingRemoteVehicleId: Int? = null
@@ -95,6 +120,7 @@ class MainActivity : Activity() {
         layout.addView(Button(this).apply { text = "Cerrar sesión privada"; setOnClickListener {
             val token = customerToken
             customerToken = null
+            pendingReport = null
             latestAuthorizedLocation = null
             latestAuthorizedRecordedAt = ""
             latestAuthorizedVehicleId = 0
@@ -282,6 +308,17 @@ class MainActivity : Activity() {
                 } catch (_: Exception) {
                     customerStatus.text = "No se pudo abrir el servidor HTTPS"
                 }
+            }
+        })
+        layout.addView(Button(this).apply {
+            text = "Mantenimiento y reportes"
+            setOnClickListener {
+                val token = customerToken
+                if (token == null) { customerStatus.text = "Inicia sesión primero"; return@setOnClickListener }
+                val url = serverUrl.text.toString().trim()
+                VehicleToolsPanel(this@MainActivity, CustomerApi(url), token,
+                    { customerToken == token && serverUrl.text.toString().trim() == url },
+                    { bytes -> exportReport(token, bytes) }).open()
             }
         })
         state = TextView(this).apply { text = "Seguimiento desactivado" }

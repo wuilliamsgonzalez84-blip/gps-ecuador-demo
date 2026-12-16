@@ -2,6 +2,7 @@
 const express=require('express');
 const crypto=require('node:crypto');
 const {mountAlertRoutes}=require('./alert-routes.cjs');
+const {mountVehicleServiceRoutes}=require('./vehicle-service-routes.cjs');
 const {promisify}=require('node:util');
 const scrypt=promisify(crypto.scrypt);
 const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
@@ -31,6 +32,7 @@ function createCustomerRoutes(db){
   }
   router.use(auth);
   mountAlertRoutes(router,db);
+  mountVehicleServiceRoutes(router,db);
   router.get('/me',(req,res)=>res.json({role:req.customerRole}));
   function adminOnly(req,res,next){if(req.customerRole!=='admin')return res.status(403).json({error:'Forbidden'});next()}
   router.get('/admin/summary',adminOnly,async(req,res)=>{

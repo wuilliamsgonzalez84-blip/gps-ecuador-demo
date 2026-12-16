@@ -15,14 +15,16 @@ const customer=new Pool({options:'-c role=gps_customer'});
 const receiver=new Pool({options:'-c role=gps_receiver'});
 let server;
 async function main(){
- for(const filename of ['restore-base.sql','customer-accounts.sql','position-telemetry.sql','vehicle-alerts.sql','vehicle-alerts.sql','signal-alerts.sql','signal-alerts.sql']){
+ for(const filename of ['restore-base.sql','customer-accounts.sql','position-telemetry.sql','vehicle-alerts.sql','vehicle-alerts.sql','signal-alerts.sql','signal-alerts.sql','maintenance.sql','maintenance.sql']){
    await root.query(fs.readFileSync(path.join(__dirname,'../sql',filename),'utf8'));
  }
  await root.query(`
    CREATE ROLE gps_customer NOLOGIN;
    CREATE ROLE gps_receiver NOLOGIN;
    GRANT USAGE ON SCHEMA public TO gps_customer,gps_receiver;
-   GRANT SELECT ON customer_sessions,customer_accounts,customer_vehicle_access TO gps_customer;
+   GRANT SELECT ON customer_sessions,customer_accounts,customer_vehicle_access,positions TO gps_customer;
+   GRANT SELECT,INSERT,UPDATE,DELETE ON vehicle_maintenance TO gps_customer;
+   GRANT USAGE,SELECT ON SEQUENCE vehicle_maintenance_id_seq TO gps_customer;
    GRANT SELECT,INSERT,UPDATE,DELETE ON vehicle_alert_rules TO gps_customer;
    GRANT SELECT ON vehicle_alert_events TO gps_customer;
    GRANT UPDATE(read_at) ON vehicle_alert_events TO gps_customer;
@@ -98,8 +100,20 @@ async function main(){
  assert.equal(await scanSignalAlerts(receiver,resumed),1);
  assert.equal((await request('/alerts')).body.alerts[0].kind,'gps_report_restored');
  assert.equal((await request('/alerts',1)).body.alerts.length,0);
+ const service={vehicleId:Number(vehicles[0].id),name:'Aceite',dueDate:'2027-01-01',dueOdometerKm:10000,currentOdometerKm:9700};
+ assert.equal((await request('/maintenance',1,'POST',service)).status,403);
+ const maintenance=await request('/maintenance',0,'POST',service);
+ assert.equal(maintenance.status,201);const mid=maintenance.body.id;
+ assert.equal((await request('/maintenance',1)).body.items.length,0);
+ assert.equal((await request('/maintenance/'+mid+'/complete',1,'POST')).status,404);
+ assert.equal((await request('/maintenance/'+mid+'/complete',0,'POST')).body.status,'completed');
+ await root.query("INSERT INTO positions(vehicle_id,latitude,longitude,recorded_at,speed_kmh) VALUES($1,0,0,'2026-12-16T00:00:00Z',10),($1,0.001,0,'2026-12-16T00:00:30Z',15)",[vehicles[0].id]);
+ const query='/trip-summary?vehicleId='+vehicles[0].id+'&from=2026-12-16T00:00:00Z&to=2026-12-17T00:00:00Z';
+ assert.equal((await request(query,1)).status,404);
+ const summary=await request(query);assert.equal(summary.status,200);assert.equal(summary.body.distanceKm,0.11);assert.equal(summary.body.notOdometer,true);
  await root.query('DELETE FROM customer_vehicle_access WHERE customer_id=$1 AND vehicle_id=$2',[accounts[0].id,vehicles[0].id]);
  assert.equal((await request('/alert-rules')).body.rules.length,0);
+ assert.equal((await request('/maintenance')).body.items.length,0);
  assert.equal((await request('/alerts')).body.alerts.length,0);
  // Ensure the receiver cannot access password hash.
  await assert.rejects(receiver.query('SELECT password_hash FROM customer_accounts'),e=>e.code==='42501');

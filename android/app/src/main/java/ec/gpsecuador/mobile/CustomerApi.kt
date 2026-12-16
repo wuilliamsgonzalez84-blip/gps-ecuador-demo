@@ -54,5 +54,13 @@ class CustomerApi(private val baseUrl: String) {
     fun markAlertRead(token: String, id: Long) {
         request("/api/customer/alerts/$id/read", "POST", token = token)
     }
+    fun tripSummary(token: String, vehicleId: Long, from: String, to: String): JSONObject =
+        request("/api/customer/trip-summary?vehicleId=$vehicleId&from=${URLEncoder.encode(from, "UTF-8")}&to=${URLEncoder.encode(to, "UTF-8")}", token = token)
+    fun maintenance(token: String): JSONObject = request("/api/customer/maintenance", token = token)
+    fun saveMaintenance(token: String, item: JSONObject, id: Long? = null): JSONObject =
+        if (id == null) request("/api/customer/maintenance", "POST", item, token)
+        else request("/api/customer/maintenance/$id", "PUT", item, token)
+    fun completeMaintenance(token: String, id: Long): JSONObject = request("/api/customer/maintenance/$id/complete", "POST", token = token)
+    fun deleteMaintenance(token: String, id: Long) { request("/api/customer/maintenance/$id", "DELETE", token = token) }
     fun logout(token: String) { request("/api/customer/logout", "POST", token = token) }
 }
