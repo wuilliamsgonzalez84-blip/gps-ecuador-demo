@@ -7,6 +7,7 @@ on:
 jobs:
   bundle:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -41,7 +42,7 @@ jobs:
           GPS_UPLOAD_STORE_PASSWORD: ${{ secrets.GPS_UPLOAD_STORE_PASSWORD }}
           GPS_UPLOAD_KEY_PASSWORD: ${{ secrets.GPS_UPLOAD_STORE_PASSWORD }}
           GPS_UPLOAD_KEY_ALIAS: gps-ecuador-upload
-        run: gradle --no-daemon bundleRelease
+        run: gradle --no-daemon --stacktrace bundleRelease
       - name: Verify app ID
         run: grep -F 'applicationId = "ec.gpsecuador.mobile"' android/app/build.gradle.kts
       - name: Verify signed AAB
