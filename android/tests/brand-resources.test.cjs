@@ -21,11 +21,11 @@ test('Android launcher and round launcher use the branded icon, not system defau
     for(const version of [26,33]) {
         const icon=read('res/mipmap-anydpi-v'+version+'/ic_launcher.xml');
         assert.match(icon,/<adaptive-icon/);
-        assert.match(icon,/@drawable\/gps_brand_foreground/);
+        assert.match(icon,/@drawable\/gps_original_adaptive/);
         assert.match(icon,/@color\/gps_navy/);
     }
-    assert.match(read('res/mipmap-anydpi-v33/ic_launcher.xml'),/@drawable\/gps_brand_monochrome/);
-    assert.match(read('res/values/themes.xml'),/@drawable\/gps_launcher_legacy/);
+    assert.match(read('res/mipmap-anydpi-v33/ic_launcher.xml'),/@drawable\/gps_original_monochrome/);
+    assert.match(read('res/values/themes.xml'),/@drawable\/gps_original_logo/);
     assert.match(read('res/values-v31/themes.xml'),/windowSplashScreenAnimatedIcon">@mipmap\/ic_launcher/);
 });
 test('Vivid branding retains contrast for normal-size text in both themes',()=>{
@@ -45,4 +45,14 @@ test('Play asset is a real 512 by 512 PNG',()=>{
     const data=fs.readFileSync(p);
     assert.equal(data.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
     assert.equal(data.readUInt32BE(16),512); assert.equal(data.readUInt32BE(20),512);
+    assert.ok(data.length>10000,'the original logo must not be replaced by a blank image');
+    const logo=fs.readFileSync(path.join(main,'res/drawable-nodpi/gps_original_logo.png'));
+    assert.deepEqual(data,logo,'Play artwork and in-app logo must match');
+    for (const file of ['gps_original_adaptive.png','gps_original_monochrome.png']) {
+        const layer=fs.readFileSync(path.join(main,'res/drawable-nodpi',file));
+        assert.equal(layer.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+        assert.equal(layer.readUInt32BE(16),432); assert.equal(layer.readUInt32BE(20),432);
+        assert.ok(layer.length>1000);
+    }
+
 });

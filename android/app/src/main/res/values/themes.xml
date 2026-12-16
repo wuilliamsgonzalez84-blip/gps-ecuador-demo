@@ -23,5 +23,5 @@
     <style name="Theme.GpsEcuador.Light" parent="@style/Theme.GpsEcuador.Light.Base" />
     <style name="Theme.GpsEcuador.Dark" parent="@style/Theme.GpsEcuador.Dark.Base" />
     <!-- Legacy launcher fallbacks; newer Android uses the adaptive icon. -->
-    <item type="mipmap" name="ic_launcher">@drawable/gps_launcher_legacy</item>
+    <item type="mipmap" name="ic_launcher">@drawable/gps_original_logo</item>
 </resources>

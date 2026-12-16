@@ -63,7 +63,7 @@ internal object BrandUi {
         val row = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val iconSide = dp(c, if (compact) 58 else 76)
         row.addView(ImageView(c).apply {
-            setImageResource(R.drawable.gps_brand_foreground)
+            setImageResource(R.drawable.gps_original_logo)
             background = shape(c, navy(c), 16)
             scaleType = ImageView.ScaleType.FIT_CENTER
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
