@@ -52,6 +52,7 @@ class VehicleMapActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Appearance.apply(this)
         super.onCreate(savedInstanceState)
         val markers = JSONArray()
         val supplied = intent.getStringExtra("markersJson")
@@ -278,7 +279,9 @@ class VehicleMapActivity : Activity() {
         val html = """
             <!doctype html><html lang="es"><head><meta name="viewport" content="width=device-width,initial-scale=1">
             <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-            <style>html,body{height:100%;margin:0;font:14px system-ui,sans-serif;background:#f1f6f5}body{display:flex;flex-direction:column}#map{flex:1;min-height:90px}.notice{padding:8px;color:#163c40;background:#e1f1ee;font:12px system-ui,sans-serif}#replay{padding:8px;background:white;color:#163c40}#replay[hidden]{display:none}#replay input{width:100%;accent-color:#007e75}#replay button{padding:8px;border:1px solid #087e75;border-radius:6px;background:white;color:#075b55}#replayTime{font-size:12px}</style></head>
+            <style>html,body{height:100%;margin:0;font:14px system-ui,sans-serif;background:#f1f6f5}body{display:flex;flex-direction:column}#map{flex:1;min-height:90px}.notice{padding:8px;color:#163c40;background:#e1f1ee;font:12px system-ui,sans-serif}#replay{padding:8px;background:white;color:#163c40}#replay[hidden]{display:none}#replay input{width:100%;accent-color:#007e75}#replay button{padding:8px;border:1px solid #087e75;border-radius:6px;background:white;color:#075b55}#replayTime{font-size:12px}
+            ${Appearance.mapStyle(this)}
+            </style></head>
             <body><div id="map"></div><div class="notice">Últimas posiciones guardadas · No es rastreo en vivo</div>
             <section id="replay" hidden aria-label="Reproducción de recorrido">
               <button id="prev" type="button">Anterior</button>

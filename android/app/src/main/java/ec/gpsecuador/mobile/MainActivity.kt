@@ -53,9 +53,11 @@ class MainActivity : Activity() {
     private lateinit var state: TextView
     private lateinit var history: TextView
     override fun onCreate(savedInstanceState: Bundle?) {
+        Appearance.apply(this)
         super.onCreate(savedInstanceState)
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 48, 32, 32) }
         layout.addView(TextView(this).apply { text = "GPS Ecuador"; textSize = 26f })
+        layout.addView(Button(this).apply { text = "Apariencia: claro, oscuro o sistema"; setOnClickListener { Appearance.choose(this@MainActivity) } })
         layout.addView(TextView(this).apply { text = "GPS local privado o envío automático a Vultr solo al activarlo. Mientras esté activo, verás una notificación permanente con opción de detener. Se guardan hasta 300 posiciones locales." })
         layout.addView(TextView(this).apply { text = "Acceso privado a vehículos"; textSize = 20f })
         val serverUrl = EditText(this).apply { hint = "Servidor HTTPS"; setText("https://api.gpsecuadorpro.com"); isFocusable = false; isCursorVisible = false; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI }

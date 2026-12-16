@@ -192,7 +192,9 @@ class AlertsPanel(
             <!doctype html><html lang="es"><head>
             <meta name="viewport" content="width=device-width,initial-scale=1">
             <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-            <style>html,body,#map{width:100%;height:100%;margin:0}.note{position:absolute;top:12px;right:12px;background:white;padding:8px;z-index:500;font:14px sans-serif;border-radius:5px}</style>
+            <style>html,body,#map{width:100%;height:100%;margin:0}.note{position:absolute;top:12px;right:12px;background:white;padding:8px;z-index:500;font:14px sans-serif;border-radius:5px}
+            ${Appearance.mapStyle(activity)}
+            </style>
             </head><body><div id="map"></div><div class="note" id="note">Toca el mapa</div>
             <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
             <script>
