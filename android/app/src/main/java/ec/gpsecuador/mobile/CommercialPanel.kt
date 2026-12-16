@@ -55,6 +55,16 @@ class CommercialPanel(private val activity:Activity,private val api:CustomerApi,
             }
         };d.show()
     }
+    fun recoveryMenu(){
+        menu("Activación o recuperación",listOf("Solicitar código por correo","Ya tengo un código")){i->
+            if(i==1)setupPassword()
+            else form("Recuperar contraseña",listOf("Correo registrado")){v->
+                val mail=v[0].trim()
+                if(!mail.contains("@")||mail.length>254)false
+                else {load({api.recoverPassword(mail)}){message("Si el correo corresponde a una cuenta activa, recibirás un código. Revisa también correo no deseado. Si no llega, contacta a soporte.")};true}
+            }
+        }
+    }
     fun setupPassword(){
         form("Activación o recuperación",listOf("Código privado de 64 caracteres","Contraseña nueva (mín. 12 caracteres)","Confirmar contraseña"),passwords=setOf(0,1,2)){v->
             val code=v[0].trim();val password=v[1]

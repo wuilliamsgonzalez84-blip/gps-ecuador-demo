@@ -53,7 +53,7 @@ GRANT USAGE, SELECT ON SEQUENCE public.positions_id_seq, public.customer_session
 SQL
 # Install the existing customer API away from any legacy deployment.
 install -d -m 755 /opt/gps-ecuador/customer-api /opt/gps-ecuador/customer-api/lib
-install -m 644 "$src/package.json" "$src/customer-server.cjs" "$src/customer-routes.cjs" "$src/alert-routes.cjs" "$src/vehicle-service-routes.cjs" "$src/commercial-routes.cjs" "$src/share-routes.cjs" /opt/gps-ecuador/customer-api/
+install -m 644 "$src/package.json" "$src/customer-server.cjs" "$src/customer-routes.cjs" "$src/alert-routes.cjs" "$src/vehicle-service-routes.cjs" "$src/commercial-routes.cjs" "$src/share-routes.cjs" "$src/recovery-routes.cjs" /opt/gps-ecuador/customer-api/
 install -m 644 "$src/lib/alert-engine.cjs" "$src/lib/trip-stats.cjs" /opt/gps-ecuador/customer-api/lib/
 cd /opt/gps-ecuador/customer-api
 npm install --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error
@@ -81,6 +81,7 @@ User=gps_customer
 Group=gps_customer
 WorkingDirectory=/opt/gps-ecuador/customer-api
 EnvironmentFile=/etc/gps-ecuador/customer.env
+EnvironmentFile=-/etc/gps-ecuador/recovery-email.env
 ExecStart=/usr/bin/node /opt/gps-ecuador/customer-api/customer-server.cjs
 Restart=on-failure
 RestartSec=5

@@ -65,7 +65,7 @@ async function main(){
  const owner=(await root.query("INSERT INTO customer_accounts(email,password_hash,role) VALUES('admin@example.test','unused','admin') RETURNING id")).rows[0].id;
  const ownerToken=crypto.randomBytes(32).toString('hex');tokens.push(ownerToken);
  await root.query("INSERT INTO customer_sessions(customer_id,token_hash,expires_at) VALUES($1,$2,now()+interval '1 hour')",[owner,crypto.createHash('sha256').update(ownerToken).digest('hex')]);
- const app=express();app.use('/api/customer',routes(customer));
+ const outbox=[];const app=express();app.use('/api/customer',routes(customer,{recoveryMailer:async message=>{outbox.push(message);}}));
  server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});
  const url='http://127.0.0.1:'+server.address().port+'/api/customer';
  async function request(endpoint,index=0,method='GET',body){
@@ -210,6 +210,21 @@ async function main(){
  const pass='Fixture-password-2026';
  assert.equal((await request('/setup-password',null,'POST',{code,password:pass})).status,204);
  assert.equal((await request('/setup-password',null,'POST',{code,password:pass})).status,400);
+ // Anonymous requests have identical acceptance responses, never return the code.
+ const unknown=await request('/recover-password',null,'POST',{email:'unknown@example.test'});
+ const known=await request('/recover-password',null,'POST',{email:'new@example.test'});
+ assert.equal(known.status,202);assert.deepEqual(known.body,unknown.body);assert.equal(known.body.code,undefined);
+ for(let i=0;i<100&&outbox.length<1;i++)await new Promise(resolve=>setTimeout(resolve,20));
+ assert.equal(outbox.length,1);assert.equal(outbox[0].to,'new@example.test');assert.match(outbox[0].code,/^[a-f0-9]{64}$/);
+ const record=await root.query("SELECT token_hash,purpose FROM customer_setup_tokens WHERE customer_id=$1 AND purpose='email_recovery'",[cid]);
+ assert.equal(record.rows[0].token_hash,crypto.createHash('sha256').update(outbox[0].code).digest('hex'));
+ assert.equal((await request('/recover-password',null,'POST',{email:'new@example.test'})).status,202);
+ assert.equal((await request('/setup-password',null,'POST',{code:outbox[0].code,password:pass})).status,204);
+ assert.equal((await request('/setup-password',null,'POST',{code:outbox[0].code,password:pass})).status,400);
+ const {issueRecovery}=require('../recovery-routes.cjs');
+ await assert.rejects(()=>issueRecovery(customer,'one@example.test',async()=>{throw Error('fake provider failure');}),/Recovery delivery failed/);
+ assert.equal((await root.query("SELECT consumed_at IS NOT NULL AS used FROM customer_setup_tokens WHERE customer_id=$1 AND purpose='email_recovery'",[accounts[0].id])).rows[0].used,true);
+
  const login=await request('/login',null,'POST',{email:'new@example.test',password:pass});
  assert.equal(login.status,200);tokens.push(login.body.token);
  const vnew=await request('/admin/vehicles',2,'POST',{name:'New fixture'});assert.equal(vnew.status,201);const vid=vnew.body.vehicleId;

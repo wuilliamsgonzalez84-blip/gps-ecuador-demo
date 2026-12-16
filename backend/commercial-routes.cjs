@@ -45,6 +45,7 @@ function mountSetupRoute(router,db){
    const salt=crypto.randomBytes(16);const derived=await scrypt(password,salt,64);
    await c.query("UPDATE public.customer_accounts SET password_hash=$2 WHERE id=$1 AND role='customer'",[i,salt.toString('hex')+':'+derived.toString('hex')]);
    await c.query('UPDATE public.customer_sessions SET revoked_at=now() WHERE customer_id=$1 AND revoked_at IS NULL',[i]);
+   await c.query('DELETE FROM public.vehicle_location_shares WHERE customer_id=$1',[i]);
    await c.query('UPDATE public.customer_setup_tokens SET consumed_at=now() WHERE customer_id=$1 AND consumed_at IS NULL',[i]);
    return true;
   });

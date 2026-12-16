@@ -72,6 +72,8 @@ class CustomerApi(private val baseUrl: String) {
         else request("/api/customer/maintenance/$id", "PUT", item, token)
     fun completeMaintenance(token: String, id: Long): JSONObject = request("/api/customer/maintenance/$id/complete", "POST", token = token)
     fun deleteMaintenance(token: String, id: Long) { request("/api/customer/maintenance/$id", "DELETE", token = token) }
+    fun recoverPassword(email: String): JSONObject =
+        request("/api/customer/recover-password","POST",JSONObject().put("email",email))
     fun setupPassword(code: String, password: String) {
         request("/api/customer/setup-password","POST",JSONObject().put("code",code).put("password",password))
     }

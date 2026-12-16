@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS public.customer_setup_tokens (
  consumed_at TIMESTAMPTZ,
  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE public.customer_setup_tokens ADD COLUMN IF NOT EXISTS purpose TEXT NOT NULL DEFAULT 'admin' CHECK (purpose IN ('admin','email_recovery'));
 CREATE INDEX IF NOT EXISTS customer_setup_tokens_customer_idx ON public.customer_setup_tokens(customer_id);
 CREATE TABLE IF NOT EXISTS public.admin_audit (
  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

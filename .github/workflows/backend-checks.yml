@@ -32,7 +32,7 @@ jobs:
           npm run check:customers
           node test-customer-routes.cjs
           node tests/teltonika-codec-test.cjs
-          node --test test/alert-engine.test.cjs test/alert-store.test.cjs test/signal-monitor.test.cjs test/vehicle-service.test.cjs
+          node --test test/alert-engine.test.cjs test/alert-store.test.cjs test/signal-monitor.test.cjs test/vehicle-service.test.cjs test/recovery.test.cjs
           node --check teltonika-receiver.cjs
   alerts-postgres:
     runs-on: ubuntu-latest

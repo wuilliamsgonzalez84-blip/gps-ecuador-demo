@@ -22,7 +22,7 @@ Actualizado: 16 de diciembre de 2026. Este documento define el alcance de desarr
 - [ ] Alimentación y batería: lectura, visualización, alertas de baja alimentación externa y batería interna con umbral configurable, y recuperación implementadas; CI Backend #49774816045 y Android #49774816019 exitosos, pruebas físicas pendientes. Distinguir ausencia de reportes de corte confirmado.
 - [ ] Vigilancia de movimiento: regla opt-in por vehículo, confirmación con dos muestras del sensor. CI exitoso; falta validar falsos positivos con hardware.
 - [ ] Posible remolque: regla opt-in con ignición desactivada y movimiento confirmado. CI exitoso; falta validar señales/falsos positivos con hardware. No confirma robo ni remolque.
-- [ ] Compartir ubicación temporal: código de enlaces privados con consentimiento, caducidad 15/60/240 minutos, revocación y token hash, solo última ubicación de un vehículo. Pruebas locales de regresión y Backend CI #49775775881 exitosas; compilación Android, navegador HTTPS y teléfono pendientes.
+- [ ] Compartir ubicación temporal: código de enlaces privados con consentimiento, caducidad 15/60/240 minutos, revocación y token hash, solo última ubicación de un vehículo. Pruebas locales de regresión y Backend CI #49775775881 exitosas; Android #49775775912 exitoso; navegador HTTPS y teléfono pendientes.
 - [ ] Personalización de iconos (auto, camioneta, moto, camión) y nombre privado por asignación de cuenta: código implementado, CI Backend #49774998806 y Android #49774998757 exitosos; revisión visual en teléfono pendiente.
 - [x] Estadísticas del período (24 h, 7 días, 30 días): estimación de distancia, velocidad reportada, tiempo de movimiento y tramos sin datos. Código y CI exitosos; falta prueba en teléfonos y hardware real. Añadir desglose por día/semana/mes de calendario si se necesita.
  
@@ -32,8 +32,9 @@ Actualizado: 16 de diciembre de 2026. Este documento define el alcance de desarr
 - [x] Mantenimiento por fecha/odómetro manual, estadísticas por período y PDF con trazado esquemático.
 - [ ] Push y preferencias/silencio; pendiente configuración y entrega real a dos dispositivos.
 - [x] Gestión comercial inicial: clientes, códigos de recuperación de un uso, asignación de vehículos, registro GPS, flotas agrupadas por cuenta, auditoría y planes/mensualidades manuales. Backend y compilación Android exitosos.
-- [ ] Envío automático de activación/recuperación, límites adicionales de intentos, organizaciones multiusuario con permisos delegados y proveedor de cobro real.
-- [ ] Apariencia claro/oscuro/sistema implementada para pantallas nativas y controles del mapa; las teselas conservan colores originales. Preferencia local aplicada en próxima apertura, sin cerrar sesión. Pendiente CI y revisión visual en Android físico.
+- [ ] Recuperación de contraseña por correo: código de un solo uso, respuesta uniforme, límites de envío y transporte transaccional opcional implementados. Pruebas locales aprobadas; CI, dominio remitente verificado, clave de proveedor y entrega real pendientes. Activación manual sigue disponible.
+- [ ] Organizaciones multiusuario con permisos delegados y proveedor de cobro real.
+- [ ] Apariencia claro/oscuro/sistema implementada para pantallas nativas y controles del mapa; las teselas conservan colores originales. Preferencia local aplicada en próxima apertura, sin cerrar sesión. CI Android #49775914935 exitoso; pendiente revisión visual en Android físico.
 - [ ] Inglés, navegación y pruebas de accesibilidad; pendientes.
 - [ ] Verificación física e instalación de mejoras en servidor; rama no fusionada ni desplegada.
 CI Backend checks #49773472716 y Compilar GPS Ecuador Android #49773696253 concluyeron correctamente para los cambios comerciales. La ampliación I/O de ignición, vigilancia y posible remolque pasó Backend checks #49774283144 y Android #49774283063; falta validación física. Las alertas de voltaje pasaron CI Backend #49774816045 y Android #49774816019; falta prueba física. No equivale a prueba física del dispositivo ni a publicación.

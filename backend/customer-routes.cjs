@@ -5,14 +5,16 @@ const {mountAlertRoutes}=require('./alert-routes.cjs');
 const {mountVehicleServiceRoutes}=require('./vehicle-service-routes.cjs');
 const {mountSetupRoute,mountCommercialRoutes}=require('./commercial-routes.cjs');
 const {mountPublicShareRoutes,mountPrivateShareRoutes}=require('./share-routes.cjs');
+const {mountRecoveryRoutes}=require('./recovery-routes.cjs');
 const {promisify}=require('node:util');
 const scrypt=promisify(crypto.scrypt);
 const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
 async function verify(password,stored){const [salt,expected]=String(stored).split(':');if(!salt||!expected||!/^[a-f0-9]{128}$/.test(expected))return false;const actual=await scrypt(password,Buffer.from(salt,'hex'),64);return crypto.timingSafeEqual(actual,Buffer.from(expected,'hex'))}
-function createCustomerRoutes(db){
+function createCustomerRoutes(db,options={}){
   const router=express.Router();
   router.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('X-Content-Type-Options','nosniff');next()});
   mountSetupRoute(router,db);
+  mountRecoveryRoutes(router,db,options.recoveryMailer);
   mountPublicShareRoutes(router,db);
   router.post('/login',express.json({limit:'4kb'}),async(req,res)=>{
     const {email,password}=req.body||{};

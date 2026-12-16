@@ -90,7 +90,7 @@ class MainActivity : Activity() {
                 val url = serverUrl.text.toString().trim()
                 CommercialPanel(this@MainActivity, CustomerApi(url), null) {
                     customerToken == null && serverUrl.text.toString().trim() == url
-                }.setupPassword()
+                }.recoveryMenu()
             }
         })
         layout.addView(Button(this).apply {
