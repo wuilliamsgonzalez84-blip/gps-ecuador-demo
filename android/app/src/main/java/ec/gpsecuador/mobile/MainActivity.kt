@@ -32,7 +32,7 @@ class MainActivity : Activity() {
         layout.addView(TextView(this).apply { text = "GPS Ecuador"; textSize = 26f })
         layout.addView(TextView(this).apply { text = "GPS local privado o envío automático a Vultr solo al activarlo. Mientras esté activo, verás una notificación permanente con opción de detener. Se guardan hasta 300 posiciones locales." })
         layout.addView(TextView(this).apply { text = "Acceso privado a vehículos"; textSize = 20f })
-        val serverUrl = EditText(this).apply { hint = "Servidor HTTPS"; setText("https://45-77-197-18.sslip.io"); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI }
+        val serverUrl = EditText(this).apply { hint = "Servidor HTTPS"; setText("https://api.gpsecuadorpro.com"); isFocusable = false; isCursorVisible = false; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI }
         layout.addView(serverUrl)
         val email = EditText(this).apply { hint = "Correo electrónico"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS }
         layout.addView(email)
