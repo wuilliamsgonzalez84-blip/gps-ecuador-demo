@@ -1,0 +1,45 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {distanceMeters,evaluateGeofence,evaluateSpeed}=require('../lib/alert-engine.cjs');
+const start=Date.parse('2026-12-15T12:00:00Z');
+const zone={latitude:0,longitude:0,radiusMeters:1000};
+const point=(meters,i,speedKmh)=>({latitude:meters/111195.08,longitude:0,recordedAt:new Date(start+i*10000).toISOString(),speedKmh});
+function run(fn,rule,readings,initial=null){
+ let state=initial,events=[];
+ for(const p of readings){const r=fn(rule,state,p,Date.parse(p.recordedAt));state=r.state;if(r.event)events.push(r.event.type);}
+ return {state,events};
+}
+test('distance calculation handles the antimeridian',()=>{
+ assert.ok(distanceMeters({latitude:0,longitude:179.999},{latitude:0,longitude:-179.999})<225);
+});
+test('geofence silently establishes baseline; requires two confirmations for entry and exit',()=>{
+ const r=run(evaluateGeofence,zone,[point(1300,0),point(1300,1),point(800,2),point(800,3),point(800,4),point(1300,5),point(1300,6)]);
+ assert.deepEqual(r.events,['geofence_enter','geofence_exit']);
+});
+test('boundary jitter does not trigger; unknown reading interrupts confirmation',()=>{
+ const r=run(evaluateGeofence,zone,[point(1300,0),point(1300,1),point(980,2),point(1020,3),point(800,4),{...point(800,5),latitude:null},point(800,6),point(1020,7)]);
+ assert.deepEqual(r.events,[]);
+});
+test('duplicate, delayed and future records do not change established state',()=>{
+ const {state}=run(evaluateGeofence,zone,[point(1300,0),point(1300,1)]);
+ for(const [p,now] of [[point(800,1),start+10000],[point(800,0),start+20000],[point(800,2),start+600000],[point(800,10),start+20000]]){
+  const result=evaluateGeofence(zone,state,p,now);assert.deepEqual(result.state,state);assert.equal(result.event,null);
+ }
+});
+test('reconnect after a long gap re-establishes baseline without inventing an event',()=>{
+ const r=run(evaluateGeofence,zone,[point(1300,0),point(1300,1),point(800,60),point(800,61)]);
+ assert.equal(r.state.current,'inside');assert.deepEqual(r.events,[]);
+});
+test('overspeed generates one notification per confirmed episode; normal speed rearms',()=>{
+ const r=run(evaluateSpeed,{limitKmh:80},[50,50,81,90,91,78,90,74,70,82,81].map((s,i)=>point(0,i,s)));
+ assert.deepEqual(r.events,['speed_exceeded','speed_exceeded']);
+});
+test('missing speed is not zero and breaks pending confirmation',()=>{
+ const r=run(evaluateSpeed,{limitKmh:80},[50,50,90,null,90,78].map((s,i)=>point(0,i,s)));
+ assert.deepEqual(r.events,[]);assert.equal(r.state.current,'normal');
+});
+test('invalid rule ranges are rejected',()=>{
+ assert.throws(()=>evaluateGeofence({...zone,radiusMeters:5},null,point(0,0)),/Invalid geofence/);
+ assert.throws(()=>evaluateSpeed({limitKmh:0},null,point(0,0)),/Invalid speed/);
+});

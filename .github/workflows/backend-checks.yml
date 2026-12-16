@@ -32,4 +32,5 @@ jobs:
           npm run check:customers
           node test-customer-routes.cjs
           node tests/teltonika-codec-test.cjs
+          node --test test/alert-engine.test.cjs
           node --check teltonika-receiver.cjs
