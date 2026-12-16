@@ -18,7 +18,8 @@ import java.time.format.DateTimeFormatter
 import java.time.Instant
 
 class MainActivity : Activity() {
-    private var customerToken: String? = null
+    @Volatile private var customerToken: String? = null
+    private val loginGate = LoginGate()
     private var pendingReport: Pair<String, ByteArray>? = null
     private fun exportReport(token: String, bytes: ByteArray) {
         if (customerToken != token) return
@@ -57,18 +58,21 @@ class MainActivity : Activity() {
         Appearance.apply(this)
         super.onCreate(savedInstanceState)
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 48, 32, 32) }
-        layout.addView(TextView(this).apply { text = "GPS Ecuador"; textSize = 26f })
+        layout.addView(TextView(this).apply { text = "GPS Ecuador"; textSize = 26f; markHeading() })
         layout.addView(Button(this).apply { text = tr("Idioma / Language"); setOnClickListener { Language.choose(this@MainActivity) } })
         layout.addView(Button(this).apply { text = tr("Apariencia: claro, oscuro o sistema"); setOnClickListener { Appearance.choose(this@MainActivity) } })
         layout.addView(TextView(this).apply { text = tr("GPS local privado o envío automático a Vultr solo al activarlo. Mientras esté activo, verás una notificación permanente con opción de detener. Se guardan hasta 300 posiciones locales.") })
-        layout.addView(TextView(this).apply { text = tr("Acceso privado a vehículos"); textSize = 20f })
+        layout.addView(TextView(this).apply { text = tr("Acceso privado a vehículos"); textSize = 20f; markHeading() })
         val serverUrl = EditText(this).apply { hint = tr("Servidor HTTPS"); setText("https://api.gpsecuadorpro.com"); isFocusable = false; isCursorVisible = false; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI }
         layout.addView(serverUrl)
         val email = EditText(this).apply { hint = tr("Correo electrónico"); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS }
-        layout.addView(email)
+        layout.addLabeledField(tr("Correo electrónico"), email)
         val password = EditText(this).apply { hint = tr("Contraseña"); inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
-        layout.addView(password)
-        customerStatus = TextView(this).apply { text = tr("Sin sesión iniciada") }
+        password.isSaveEnabled = false
+        layout.addLabeledField(tr("Contraseña"), password)
+        val uploadVehicleId = EditText(this).apply { hint = tr("ID del vehículo autorizado"); inputType = android.text.InputType.TYPE_CLASS_NUMBER }
+        val serverHistory = TextView(this).apply { text = tr("Historial del servidor: sin consultar"); setPadding(0, 12, 0, 12); accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        customerStatus = TextView(this).apply { text = tr("Sin sesión iniciada"); accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE }
         layout.addView(customerStatus)
         val adminButton = Button(this).apply {
             text = tr("Panel de administrador")
@@ -107,31 +111,64 @@ class MainActivity : Activity() {
             }
         })
 
-        layout.addView(Button(this).apply { text = tr("Entrar y consultar mis vehículos"); setOnClickListener {
+        val loginButton = Button(this).apply { text = tr("Entrar y consultar mis vehículos") }
+        layout.addView(loginButton)
+        loginButton.setOnClickListener {
             val url = serverUrl.text.toString().trim()
             val mail = email.text.toString().trim()
             val secret = password.text.toString()
-            if (url.isBlank() || mail.isBlank() || secret.isBlank()) { customerStatus.text = tr("Completa HTTPS, correo y contraseña"); return@setOnClickListener }
+            if (url.isBlank() || mail.isBlank() || secret.isBlank()) {
+                customerStatus.text = tr("Completa HTTPS, correo y contraseña")
+                return@setOnClickListener
+            }
+            val attempt = loginGate.begin() ?: return@setOnClickListener
+            loginButton.isEnabled = false
             customerStatus.text = bi("Conectando...","Connecting...")
             Thread {
+                var issuedToken: String? = null
                 try {
                     val api = CustomerApi(url)
                     val token = api.login(mail, secret)
+                    issuedToken = token
                     val vehicles = api.vehicles(token).optJSONArray("vehicles")
                     val positions = api.positions(token).optJSONArray("positions")
                     val role = api.role(token)
-                    PushAlerts.clear(this@MainActivity)
-                    customerToken = token
-                    latestAuthorizedLocation = null
-                    latestAuthorizedRecordedAt = ""
-                    latestAuthorizedVehicleId = 0
-                    runOnUiThread { adminButton.visibility = if (role == "admin") android.view.View.VISIBLE else android.view.View.GONE; password.text.clear(); customerStatus.text = bi("Sesión iniciada. Vehículos autorizados: ${vehicles?.length() ?: 0}. Posiciones disponibles: ${positions?.length() ?: 0}.","Signed in. Authorized vehicles: ${vehicles?.length() ?: 0}. Available positions: ${positions?.length() ?: 0}.") }
-                } catch (e: Exception) { runOnUiThread { customerStatus.text = bi("No se pudo conectar: ${e.message}","Could not connect: ${e.message}") } }
+                    runOnUiThread {
+                        if (isDestroyed || isFinishing || !loginGate.complete(attempt, true)) {
+                            releaseSession(url, token)
+                            return@runOnUiThread
+                        }
+                        PushAlerts.clear(this@MainActivity)
+                        customerToken = token
+                        latestAuthorizedLocation = null
+                        latestAuthorizedRecordedAt = ""
+                        latestAuthorizedVehicleId = 0
+                        serverHistory.text = tr("Historial del servidor: sin consultar")
+                        uploadVehicleId.text.clear()
+                        adminButton.visibility = if (role == "admin") android.view.View.VISIBLE else android.view.View.GONE
+                        password.text.clear()
+                        customerStatus.text = bi("Sesión iniciada. Vehículos autorizados: ${vehicles?.length() ?: 0}. Posiciones disponibles: ${positions?.length() ?: 0}.","Signed in. Authorized vehicles: ${vehicles?.length() ?: 0}. Available positions: ${positions?.length() ?: 0}.")
+                    }
+                } catch (e: Exception) {
+                    // A token might have been issued before a subsequent API request failed.
+                    issuedToken?.let { releaseSession(url, it) }
+                    runOnUiThread {
+                        if (!isDestroyed && !isFinishing && loginGate.complete(attempt, false)) {
+                            loginButton.isEnabled = true
+                            customerStatus.text = bi("No se pudo conectar: ${e.message}","Could not connect: ${e.message}")
+                        }
+                    }
+                }
             }.start()
-        } })
+        }
         layout.addView(Button(this).apply { text = tr("Cerrar sesión privada"); setOnClickListener {
             val token = customerToken
+            loginGate.cancel()
             customerToken = null
+            loginButton.isEnabled = true
+            password.text.clear()
+            uploadVehicleId.text.clear()
+            serverHistory.text = tr("Historial del servidor: sin consultar")
             PushAlerts.clear(this@MainActivity)
             pendingReport = null
             latestAuthorizedLocation = null
@@ -145,8 +182,7 @@ class MainActivity : Activity() {
             customerStatus.text = tr("Sesión cerrada en este teléfono")
             if (token != null) Thread { try { CustomerApi(serverUrl.text.toString().trim()).logout(token) } catch (_: Exception) {} }.start()
         } })
-        val uploadVehicleId = EditText(this).apply { hint = tr("ID del vehículo autorizado"); inputType = android.text.InputType.TYPE_CLASS_NUMBER }
-        layout.addView(uploadVehicleId)
+        layout.addLabeledField(tr("ID del vehículo autorizado"), uploadVehicleId)
         layout.addView(Button(this).apply { text = tr("INICIAR RASTREO AUTOMÁTICO A VULTR"); setOnClickListener {
             val token = customerToken
             val id = uploadVehicleId.text.toString().toIntOrNull()
@@ -192,19 +228,21 @@ class MainActivity : Activity() {
             customerStatus.text = tr("Obteniendo posición actual...")
             try {
                 lm.getCurrentLocation(provider, CancellationSignal(), mainExecutor) { loc ->
+                    if (customerToken != token || isDestroyed || isFinishing) return@getCurrentLocation
                     if (loc == null) { customerStatus.text = tr("No se obtuvo una posición actual"); return@getCurrentLocation }
                     customerStatus.text = tr("Enviando posición autorizada...")
                     val url = serverUrl.text.toString().trim()
                     Thread {
                         try {
-                            CustomerApi(url).sendPhonePosition(token, id, loc.latitude, loc.longitude, Instant.ofEpochMilli(loc.time).toString())
-                            runOnUiThread { customerStatus.text = tr("Posición enviada y aceptada por el servidor") }
-                        } catch (e: Exception) { runOnUiThread { customerStatus.text = bi("Envío fallido: ${e.message}","Upload failed: ${e.message}") } }
+                            if (customerToken == token) {
+                                CustomerApi(url).sendPhonePosition(token, id, loc.latitude, loc.longitude, Instant.ofEpochMilli(loc.time).toString())
+                                runOnUiThread { if (customerToken == token && !isDestroyed && !isFinishing) customerStatus.text = tr("Posición enviada y aceptada por el servidor") }
+                            }
+                        } catch (e: Exception) { runOnUiThread { if (customerToken == token && !isDestroyed && !isFinishing) customerStatus.text = bi("Envío fallido: ${e.message}","Upload failed: ${e.message}") } }
                     }.start()
                 }
             } catch (e: Exception) { customerStatus.text = bi("Error de ubicación: ${e.message}","Location error: ${e.message}") }
         } })
-        val serverHistory = TextView(this).apply { text = tr("Historial del servidor: sin consultar"); setPadding(0, 12, 0, 12) }
         layout.addView(serverHistory)
         layout.addView(Button(this).apply { text = tr("Consultar historial real (últimos 7 días)"); setOnClickListener {
             val token = customerToken
@@ -225,13 +263,13 @@ class MainActivity : Activity() {
                     val lon = latest?.getDouble("longitude")
                     val whenRecorded = latest?.optString("recordedAt") ?: ""
                     runOnUiThread {
-                        if (customerToken != token) return@runOnUiThread
+                        if (customerToken != token || isDestroyed || isFinishing) return@runOnUiThread
                         latestAuthorizedLocation = if (lat != null && lon != null) Pair(lat, lon) else null
                         latestAuthorizedRecordedAt = whenRecorded
                         latestAuthorizedVehicleId = if (latestAuthorizedLocation != null) id else 0
                         serverHistory.text = if (count == 0) tr("No hay posiciones en el servidor para este vehículo durante los últimos 7 días.") else bi("Historial real: $count posiciones. Última: $whenRecorded. Pulsa Ver ubicación en mapa para abrirla.","Actual history: $count positions. Latest: $whenRecorded. Tap View position on map to open it.")
                     }
-                } catch (e: Exception) { runOnUiThread { serverHistory.text = bi("No se pudo consultar el historial: ${e.message}","Could not retrieve history: ${e.message}") } }
+                } catch (e: Exception) { runOnUiThread { if (customerToken == token && !isDestroyed && !isFinishing) serverHistory.text = bi("No se pudo consultar el historial: ${e.message}","Could not retrieve history: ${e.message}") } }
             }.start()
         } })
         layout.addView(Button(this).apply { text = tr("Ver ubicación en mapa integrado"); setOnClickListener {
@@ -290,7 +328,7 @@ class MainActivity : Activity() {
                             .put("internalMv", p.opt("internalMv") ?: org.json.JSONObject.NULL))
                     }
                     runOnUiThread {
-                        if (customerToken != token) return@runOnUiThread
+                        if (customerToken != token || isDestroyed || isFinishing) return@runOnUiThread
                         customerStatus.text = bi("Vehículos autorizados: ${vehicles.length()}. Con ubicación: ${markers.length()}.","Authorized vehicles: ${vehicles.length()}. With location: ${markers.length()}.")
                         if (markers.length() == 0) {
                             customerStatus.text = tr("No hay ubicaciones registradas para tus vehículos")
@@ -308,7 +346,7 @@ class MainActivity : Activity() {
                                 }.show()
                         }
                     }
-                } catch (e: Exception) { runOnUiThread { customerStatus.text = bi("No se pudieron consultar los vehículos: ${e.message}","Could not retrieve vehicles: ${e.message}") } }
+                } catch (e: Exception) { runOnUiThread { if (customerToken == token && !isDestroyed && !isFinishing) customerStatus.text = bi("No se pudieron consultar los vehículos: ${e.message}","Could not retrieve vehicles: ${e.message}") } }
             }.start()
         } })
         layout.addView(Button(this).apply {
@@ -384,7 +422,14 @@ class MainActivity : Activity() {
         } })
         layout.addView(Button(this).apply { text = tr("Política de privacidad"); setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://api.gpsecuadorpro.com/privacy.html"))) } })
         layout.addView(Button(this).apply { text = tr("Solicitar eliminación de cuenta"); setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://api.gpsecuadorpro.com/delete-account.html"))) } })
-        setContentView(android.widget.ScrollView(this).apply { isFillViewport = true; addView(layout) })
+        setContentView(android.widget.ScrollView(this).apply { isFillViewport = true; addView(layout); protectSystemBars() })
+    }
+    private fun releaseSession(url: String, token: String) {
+        Thread { try { CustomerApi(url).logout(token) } catch (_: Exception) {} }.start()
+    }
+    override fun onDestroy() {
+        loginGate.cancel()
+        super.onDestroy()
     }
     override fun onResume() {
         super.onResume()

@@ -49,3 +49,9 @@ Consultar [lista de aceptación de release](aceptacion-release.md).
 - Validar seguridad, restauración de copia, capacidad prolongada, privacidad y eliminación efectiva de cuentas; página y correo corporativo. Mantener datos de pruebas identificados como ficticios.
 - Verificar AAB firmado y versión en Google Play Console; no publicar hasta superar pruebas del GPS real y de permisos.
 - Sin Traccar; plataforma propia. No guardar credenciales, IMEI reales ni ubicaciones de clientes en repositorio público.
+
+
+## Refuerzo de accesibilidad y sesiones (siguiente candidato)
+- Inicio de sesión con exclusión de solicitudes simultáneas e invalidación de respuestas tardías al cerrar sesión; se limpia el historial visible y se intenta revocar cualquier token emitido por un intento cancelado.
+- Etiquetas visibles de campos, estados accesibles, protección del contenido frente a barras del sistema en Android 15+, controles del mapa desplazables y alternativa de posiciones en texto bilingüe. Los datos siguen identificados como último reporte guardado.
+- Pruebas unitarias Android de estado de login y formato textual, y regresión JS de reproducción accesible. Pendiente resultado de compilación CI y verificación física en dos teléfonos, tamaño de letra ampliado y TalkBack. Sin cambios de servidor ni publicación automática.

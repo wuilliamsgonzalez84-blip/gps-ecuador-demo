@@ -9,7 +9,6 @@ import android.content.res.Configuration
 object Appearance {
     private const val SETTINGS = "gps_appearance"
     private val modes = listOf("system", "light", "dark")
-    private val labels = arrayOf(tr("Según el sistema"), tr("Claro"), tr("Oscuro"))
     private fun mode(context: Context): String =
         context.getSharedPreferences(SETTINGS, Context.MODE_PRIVATE).getString("mode", "system") ?: "system"
     fun dark(context: Context): Boolean = when(mode(context)) {
@@ -21,6 +20,7 @@ object Appearance {
         activity.setTheme(if(dark(activity)) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar)
     }
     fun choose(activity: Activity) {
+        val labels = arrayOf(tr("Según el sistema"), tr("Claro"), tr("Oscuro"))
         AlertDialog.Builder(activity).setTitle(tr("Apariencia de la aplicación"))
             .setSingleChoiceItems(labels, modes.indexOf(mode(activity)).coerceAtLeast(0)) { dialog, selected ->
                 activity.getSharedPreferences(SETTINGS,Context.MODE_PRIVATE).edit().putString("mode",modes[selected]).apply()

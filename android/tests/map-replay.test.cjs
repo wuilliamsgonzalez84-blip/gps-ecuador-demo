@@ -9,7 +9,7 @@ const script = source.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
 function setup(language="es") {
   const elements = new Map();
   const el = id => {
-    if (!elements.has(id)) elements.set(id,{textContent:'',hidden:true,value:'0',appendChild(){},disabled:false});
+    if (!elements.has(id)) elements.set(id,{textContent:'',hidden:true,value:'0',appendChild(){},disabled:false,attrs:{},setAttribute(name,value){this.attrs[name]=value;}});
     return elements.get(id);
   };
   const layers = [];
@@ -86,4 +86,21 @@ test('English map labels change with the app language and keep telemetry semanti
  assert.match(el('replayTime').textContent,/Point 1 \/ 3/);
  assert.match(ctx.headingLabel(270),/Reported heading: W/);
  assert.match(ctx.motionLabel(new Date().toISOString(),0),/Stopped at latest report/);
+});
+
+test('replay exposes point count, disables unavailable controls and suppresses repeated announcements',()=>{
+ const {ctx,el,tick}=setup('en');
+ ctx.renderRoute(JSON.stringify(coords),false);
+ assert.equal(el('prev').disabled,true);
+ assert.equal(el('next').disabled,false);
+ assert.equal(el('seek').attrs['aria-valuetext'],'Point 1 of 3');
+ el('play').onclick();
+ assert.equal(el('replayTime').attrs['aria-live'],'off');
+ tick();tick();
+ assert.equal(el('next').disabled,true);
+ assert.equal(el('prev').disabled,false);
+ assert.equal(el('seek').attrs['aria-valuetext'],'Point 3 of 3');
+ assert.equal(el('replayTime').attrs['aria-live'],'polite');
+ ctx.clearPrivateData();
+ assert.equal(el('replay').hidden,true);
 });

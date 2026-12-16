@@ -12,6 +12,9 @@ import android.widget.TextView
 import android.widget.Button
 import android.widget.Spinner
 import android.widget.ArrayAdapter
+import android.widget.ScrollView
+import android.view.View
+import java.util.Locale
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import org.json.JSONArray
@@ -90,29 +93,53 @@ class VehicleMapActivity : Activity() {
         if (markers.length() == 0) { finish(); return }
 
         latestMarkers = markers
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(TextView(this).apply {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; protectSystemBars() }
+        val controlsPane = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        // Keep the map usable and let controls scroll independently at large font sizes.
+        val controlsScroll = ScrollView(this).apply { isFillViewport = true; addView(controlsPane) }
+        root.addView(controlsScroll, LinearLayout.LayoutParams(-1, 0, 2f))
+        controlsPane.addView(TextView(this).apply {
             text = tr("GPS Ecuador · Mapa de vehículos")
             textSize = 18f
+            markHeading()
             setPadding(18, 22, 18, 14)
         })
-        val status = TextView(this).apply { text = tr("Posiciones del último reporte · Actualización manual"); setPadding(18, 8, 18, 8) }
+        val status = TextView(this).apply { text = tr("Posiciones del último reporte · Actualización manual"); setPadding(18, 8, 18, 8); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         val vehicleSummary = TextView(this).apply { text = tr("Estado de los vehículos: consulta pendiente"); setPadding(18, 4, 18, 8) }
-        root.addView(status)
-        root.addView(vehicleSummary)
+        controlsPane.addView(status)
+        controlsPane.addView(vehicleSummary)
+        val vehicleDetails = TextView(this).apply {
+            visibility = View.GONE
+            setPadding(18, 8, 18, 12)
+        }
+        val detailsButton = Button(this).apply {
+            text = bi("Ver posiciones en texto", "View positions as text")
+            setOnClickListener {
+                val showing = vehicleDetails.visibility != View.VISIBLE
+                vehicleDetails.visibility = if (showing) View.VISIBLE else View.GONE
+                text = if (showing) bi("Ocultar posiciones en texto", "Hide positions as text") else bi("Ver posiciones en texto", "View positions as text")
+                if (showing) vehicleDetails.text = describeVehicles(latestMarkers)
+                else vehicleDetails.text = ""
+            }
+        }
+        controlsPane.addView(detailsButton)
+        controlsPane.addView(vehicleDetails)
         val autoButton = Button(this).apply { text = tr("Activar actualización automática (15 s)") }
-        root.addView(autoButton)
+        controlsPane.addView(autoButton)
         autoButton.setOnClickListener {
             autoRefresh = !autoRefresh
+            // Avoid repeated TalkBack announcements every 15 seconds.
+            status.accessibilityLiveRegion = if (autoRefresh) View.ACCESSIBILITY_LIVE_REGION_NONE else View.ACCESSIBILITY_LIVE_REGION_POLITE
             autoButton.text = if (autoRefresh) tr("Detener actualización automática") else tr("Activar actualización automática (15 s)")
             stopPolling()
             if (autoRefresh && screenVisible) refreshHandler.post(refreshTask)
             if (!autoRefresh) status.text = tr("Actualización automática detenida")
         }
-        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val stackControls = resources.configuration.screenWidthDp < 360 || resources.configuration.fontScale >= 1.3f
+        val controls = LinearLayout(this).apply { orientation = if (stackControls) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL }
         val vehiclePicker = Spinner(this).apply {
             contentDescription = tr("Vehículo para consultar historial")
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            layoutParams = if (stackControls) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, -2, 1f)
         }
         val range = Spinner(this).apply {
             contentDescription = tr("Período del historial")
@@ -120,12 +147,17 @@ class VehicleMapActivity : Activity() {
                 listOf(tr("Últimas 24 h"), tr("Últimos 3 días"), tr("Últimos 7 días")))
         }
         val vehicleIds = mutableListOf<Int>()
+        var shownVehicles = emptyMap<Int, String>()
         fun updateVehicles(items: Map<Int, String>) {
+            val normalized = items.filterKeys { it > 0 }
+            // Do not reset keyboard/TalkBack focus on each position-only refresh.
+            if (normalized == shownVehicles) return
+            shownVehicles = normalized.toMap()
             val previous = vehicleIds.getOrNull(vehiclePicker.selectedItemPosition)
             vehicleIds.clear()
-            vehicleIds.addAll(items.keys.filter { it > 0 }.sorted())
+            vehicleIds.addAll(normalized.keys.sorted())
             vehiclePicker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
-                vehicleIds.map { id -> items[id] ?: bi("Vehículo $id","Vehicle $id") })
+                vehicleIds.map { id -> normalized[id] ?: bi("Vehículo $id","Vehicle $id") })
             val chosen = vehicleIds.indexOf(previous ?: intent.getIntExtra("vehicleId", 0))
             if (chosen >= 0) vehiclePicker.setSelection(chosen)
         }
@@ -135,13 +167,13 @@ class VehicleMapActivity : Activity() {
         controls.addView(vehiclePicker)
         val refresh = Button(this).apply { text = tr("Actualizar") }
         controls.addView(refresh)
-        root.addView(controls)
-        val historyControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        range.layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        controlsPane.addView(controls)
+        val historyControls = LinearLayout(this).apply { orientation = if (stackControls) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL }
+        range.layoutParams = if (stackControls) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, -2, 1f)
         historyControls.addView(range)
         val historyButton = Button(this).apply { text = tr("Ver historial") }
         historyControls.addView(historyButton)
-        root.addView(historyControls)
+        controlsPane.addView(historyControls)
         val serverUrl = intent.getStringExtra("serverUrl")
         val token = intent.getStringExtra("customerToken")
         refresh.isEnabled = serverUrl != null && token != null
@@ -194,13 +226,17 @@ class VehicleMapActivity : Activity() {
                         if (loaded) map?.evaluateJavascript("renderPositions(" + JSONObject.quote(latest.toString()) + "," + (!hadPositions) + ");", null)
                         if (!routeRequestInFlight) status.text = bi("Última consulta: ${java.time.LocalTime.now().withNano(0)} · ${latest.length()} con ubicación","Last refresh: ${java.time.LocalTime.now().withNano(0)} · ${latest.length()} with location")
                         vehicleSummary.text = summarizeVehicleAges(latest)
+                        if (vehicleDetails.visibility == View.VISIBLE) vehicleDetails.text = describeVehicles(latest)
                     }
                 } catch (e: Exception) { runOnUiThread {
                     if (!isDestroyed && !isFinishing) {
                         status.text = tr("No se pudo actualizar. Las posiciones mostradas son anteriores.")
                         vehicleSummary.text = summarizeVehicleAges(latestMarkers)
+                        if (vehicleDetails.visibility == View.VISIBLE) vehicleDetails.text = describeVehicles(latestMarkers)
                         if (e.message in listOf("Servidor HTTP 401", "Servidor HTTP 403")) {
                             latestMarkers = JSONArray()
+                            vehicleDetails.text = ""
+                            vehicleSummary.text = ""
                             map?.evaluateJavascript("clearPrivateData();", null)
                             finish()
                         }
@@ -242,7 +278,7 @@ class VehicleMapActivity : Activity() {
                         if (positions.length() >= 500) status.append(tr(" · Límite de 500; recorrido parcial"))
                     }
                 } catch (e: Exception) { runOnUiThread {
-                    if (!isDestroyed && !isFinishing) {
+                    if (!isDestroyed && !isFinishing && requestId == historyRequest) {
                         status.text = tr("No se pudo consultar el recorrido.")
                         if (e.message in listOf("Servidor HTTP 401", "Servidor HTTP 403")) {
                             map?.evaluateJavascript("clearPrivateData();", null)
@@ -272,7 +308,7 @@ class VehicleMapActivity : Activity() {
             }
         }
         map = web
-        root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(web, LinearLayout.LayoutParams(-1, 0, 3f))
         setContentView(root)
 
         // Private marker data is passed only after loading the static map document;
@@ -280,10 +316,10 @@ class VehicleMapActivity : Activity() {
         val html = """
             <!doctype html><html lang="${Language.code()}"><head><meta name="viewport" content="width=device-width,initial-scale=1">
             <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-            <style>html,body{height:100%;margin:0;font:14px system-ui,sans-serif;background:#f1f6f5}body{display:flex;flex-direction:column}#map{flex:1;min-height:90px}.notice{padding:8px;color:#163c40;background:#e1f1ee;font:12px system-ui,sans-serif}#replay{padding:8px;background:white;color:#163c40}#replay[hidden]{display:none}#replay input{width:100%;accent-color:#007e75}#replay button{padding:8px;border:1px solid #087e75;border-radius:6px;background:white;color:#075b55}#replayTime{font-size:12px}
+            <style>html,body{height:100%;margin:0;font:14px system-ui,sans-serif;background:#f1f6f5}body{display:flex;flex-direction:column}#map{flex:1;min-height:90px}.notice{padding:8px;color:#163c40;background:#e1f1ee;font:12px system-ui,sans-serif}#replay{padding:8px;background:white;color:#163c40}#replay[hidden]{display:none}#replay input{width:100%;accent-color:#007e75}#replay button{min-height:44px;padding:8px;border:1px solid #087e75;border-radius:6px;background:white;color:#075b55}#replayTime{font-size:14px}#replay input{min-height:44px}#replay button:focus-visible,#replay input:focus-visible{outline:3px solid #d18a00;outline-offset:2px}#replay button:disabled{opacity:0.6}
             ${Appearance.mapStyle(this)}
             </style></head>
-            <body><div id="map"></div><div class="notice">${bi("Últimas posiciones guardadas · No es rastreo en vivo","Latest saved positions · Not live tracking")}</div>
+            <body><div id="map" role="region" aria-label="${bi("Mapa de ubicaciones registradas","Map of recorded locations")}"></div><div class="notice">${bi("Últimas posiciones guardadas · No es rastreo en vivo","Latest saved positions · Not live tracking")}</div>
             <section id="replay" hidden aria-label="${bi("Reproducción de recorrido","Route playback")}">
               <button id="prev" type="button">${bi("Anterior","Previous")}</button>
               <button id="play" type="button">${bi("Reproducir","Play")}</button>
@@ -319,6 +355,7 @@ class VehicleMapActivity : Activity() {
               function pauseReplay() {
                 if (replayTimer !== null) clearInterval(replayTimer);
                 replayTimer = null; play.textContent = loc('Reproducir','Play');
+                document.getElementById('replayTime').setAttribute('aria-live','polite');
               }
               function clearRoute() {
                 pauseReplay(); replayPoints = []; replayIndex = 0;
@@ -338,6 +375,9 @@ class VehicleMapActivity : Activity() {
                 replayLayer.clearLayers();
                 L.circleMarker([p.lat,p.lon],{radius:10,color:'#007e75',weight:3,fillColor:'#fff',fillOpacity:1}).addTo(replayLayer);
                 map.panTo([p.lat,p.lon]);
+                document.getElementById('prev').disabled = replayIndex === 0;
+                document.getElementById('next').disabled = replayIndex === replayPoints.length - 1;
+                seek.setAttribute('aria-valuetext',loc('Punto ','Point ')+(replayIndex+1)+loc(' de ',' of ')+replayPoints.length);
                 document.getElementById('replayTime').textContent = loc('Punto ','Point ')+(replayIndex+1)+' / '+replayPoints.length+' · '+(Number.isFinite(p.time)?new Date(p.time).toLocaleString(loc('es-EC','en-US')):loc('Hora no disponible','Time unavailable'));
               }
               document.getElementById('prev').onclick = () => { pauseReplay(); showReplayPoint(replayIndex-1); };
@@ -348,6 +388,7 @@ class VehicleMapActivity : Activity() {
                 if (replayPoints.length < 2) return;
                 if (replayIndex >= replayPoints.length-1) showReplayPoint(0);
                 play.textContent = loc('Pausar','Pause');
+                document.getElementById('replayTime').setAttribute('aria-live','off');
                 replayTimer = setInterval(() => {
                   showReplayPoint(replayIndex+1);
                   if (replayIndex >= replayPoints.length-1) pauseReplay();
@@ -485,6 +526,28 @@ class VehicleMapActivity : Activity() {
             </script></body></html>
         """.trimIndent()
         web.loadDataWithBaseURL("https://unpkg.com/", html, "text/html", "UTF-8", null)
+    }
+
+    /** Text-only alternative to the map; it never requests tiles or new private data. */
+    private fun describeVehicles(points: JSONArray): String {
+        if (points.length() == 0) return bi("No hay posiciones autorizadas guardadas.", "No saved authorized positions.")
+        val now = Instant.now()
+        val locale = if (Language.code() == "en") Locale.US else Locale.forLanguageTag("es-EC")
+        return buildString {
+            append(bi("Últimos reportes guardados; no garantizan una ubicación actual.", "Latest saved reports; not guaranteed current locations."))
+            for (i in 0 until points.length()) {
+                val point = points.optJSONObject(i) ?: continue
+                val lat = point.optDouble("latitude", Double.NaN)
+                val lon = point.optDouble("longitude", Double.NaN)
+                if (!lat.isFinite() || !lon.isFinite() || lat !in -90.0..90.0 || lon !in -180.0..180.0) continue
+                val stamp = try { Instant.parse(point.optString("recordedAt", "")) } catch (_: Exception) { null }
+                val details = VehicleReportText.format(
+                    point.optString("name", tr("Vehículo")), lat, lon, stamp,
+                    point.optDouble("speedKmh", Double.NaN), now, locale
+                )
+                append("\n\n").append(details)
+            }
+        }
     }
 
     private fun summarizeVehicleAges(points: JSONArray): String {

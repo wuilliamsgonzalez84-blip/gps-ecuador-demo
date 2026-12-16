@@ -34,3 +34,11 @@ No marcar como completados casos que dependen de equipos reales, credenciales de
 - Receptor actualizado #49786330741: posición y telemetría sintética persistidas una vez; fixture retirado.
 - Capacidad #49786473268: 20 rastreadores simulados concurrentes, 20 posiciones únicas; fixtures retirados.
 - AAB firmado #49786034288: firma verificada, mismo secreto de subida existente. Comparar certificado y código con Play Console antes de subir. La prueba FMC920 física aún no se ha realizado.
+
+
+## Verificación del siguiente candidato Android
+- Probar cierre de sesión mientras el inicio de sesión tarda y nuevo acceso con otra cuenta; una respuesta antigua no debe volver a abrir la sesión ni mostrar el historial previo. Intentar iniciar sesión dos veces y comprobar que se requiere cerrar sesión para cambiar de cuenta.
+- Navegar en un Android con texto ampliado, orientación horizontal, barra de navegación y TalkBack: los controles de mapa deben desplazarse de forma independiente y las posiciones textuales mostrar coordenadas, hora, velocidad reportada o indisponible y antigüedad, sin depender del dibujo del mapa.
+- Reproducción del historial: comprobar controles Anterior/Siguiente desactivados en sus límites, valor hablado del control de tiempo y ausencia de anuncios automáticos repetidos.
+- Validar actualización de posiciones textuales tras revocar una asignación y rechazo 401/403. No aceptar estos casos hasta prueba física.
+- El AAB firmado anteriormente no contiene los cambios de este candidato; se deberá recompilar, firmar con la clave existente y probar antes de publicar.
