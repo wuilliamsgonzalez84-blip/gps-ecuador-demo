@@ -1,0 +1,70 @@
+name: GPS Ecuador - activar dominio principal
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  activate-domain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validar DNS y activar web principal sin cambios al correo
+        env:
+          SSH_KEY: ${{ secrets.GPS_VULTR_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          export KEY_PATH="$key"
+          python3 - <<'PY'
+          import os, re, base64
+          from pathlib import Path
+          raw = os.environ["SSH_KEY"].strip().lstrip("\ufeff")
+          raw = raw.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\r", "")
+          if not raw: raise SystemExit("Falta el secreto SSH existente")
+          if raw[:1] in ("'", '"') and raw[-1:] == raw[:1]:
+              raw = raw[1:-1].strip()
+          if "-----BEGIN " not in raw:
+              raw = base64.b64decode(re.sub(r"\s+", "", raw), validate=True).decode("ascii")
+          m = re.fullmatch(r"\s*-----BEGIN (OPENSSH PRIVATE KEY|RSA PRIVATE KEY|EC PRIVATE KEY|PRIVATE KEY)-----\s*(.*?)\s*-----END \1-----\s*", raw, re.S)
+          if not m: raise SystemExit("Formato de clave no admitido")
+          kind, body = m.groups()
+          body = re.sub(r"\s+", "", body)
+          base64.b64decode(body, validate=True)
+          Path(os.environ["KEY_PATH"]).write_text("-----BEGIN "+kind+"-----\n"+"\n".join(body[i:i+64] for i in range(0,len(body),64))+"\n-----END "+kind+"-----\n")
+          PY
+          ssh-keygen -y -P '' -f "$key" >/dev/null
+          hostfile=$(mktemp)
+          trap 'rm -f "$key" "$hostfile"' EXIT
+          ssh-keyscan -T 10 -t ed25519 64.176.222.144 2>/dev/null > "$hostfile"
+          test -s "$hostfile"
+          actual=$(ssh-keygen -lf "$hostfile" -E sha256 | awk '{print $2}')
+          test "$actual" = 'SHA256:WUWpEGhaFCAhwUPo70AUTMGx3QpcYWvWxAiuf7C+17I' || { echo 'Huella no coincide; acceso cancelado'; exit 1; }
+          for host in gpsecuadorpro.com www.gpsecuadorpro.com; do
+            test "$(getent ahostsv4 "$host" | awk '$2=="STREAM"{print $1}' | sort -u)" = 64.176.222.144 || { echo "DNS $host aun no apunta al servidor; se cancela sin cambios"; exit 1; }
+          done
+          ssh -i "$key" -o UserKnownHostsFile="$hostfile" -o StrictHostKeyChecking=yes -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=12 root@64.176.222.144 'bash -se' <<'REMOTE'
+          set -euo pipefail
+          backup=$(mktemp)
+          cp -p /etc/caddy/Caddyfile "$backup"
+          rollback(){ cp -p "$backup" /etc/caddy/Caddyfile; systemctl reload caddy; rm -f "$backup"; }
+          trap rollback ERR
+          if ! grep -q '^gpsecuadorpro.com, www.gpsecuadorpro.com' /etc/caddy/Caddyfile; then
+            printf '\n' >> /etc/caddy/Caddyfile
+            cat /etc/caddy/Caddyfile.gps-main-site >> /etc/caddy/Caddyfile
+          fi
+          caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          systemctl reload caddy
+          for host in gpsecuadorpro.com www.gpsecuadorpro.com; do
+            curl --retry 15 --retry-all-errors --retry-delay 4 --connect-timeout 5 --max-time 12 -fsS "https://$host/" >/dev/null
+          done
+          curl -fsS https://api.gpsecuadorpro.com/api/health
+          trap - ERR
+          rm -f "$backup"
+          echo MAIN_SITE_HTTPS_OK
+          REMOTE
+          for host in gpsecuadorpro.com www.gpsecuadorpro.com; do curl -fsS "https://$host/privacy.html" >/dev/null; done
