@@ -1,0 +1,52 @@
+name: GPS Ecuador - preparar HTTPS y copias de seguridad
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stage-gps-https.yml']
+permissions:
+  contents: read
+jobs:
+  stage-https:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Preparar proxy local y seguridad en VPS verificado
+        env:
+          SSH_KEY: ${{ secrets.GPS_VULTR_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          export KEY_PATH="$key"
+          python3 - <<'PY'
+          import os, re, base64
+          from pathlib import Path
+          raw = os.environ["SSH_KEY"].strip().lstrip("\ufeff")
+          raw = raw.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\r", "")
+          if not raw: raise SystemExit("Falta el secreto SSH existente")
+          if raw[:1] in ("'", '"') and raw[-1:] == raw[:1]:
+              raw = raw[1:-1].strip()
+          if "-----BEGIN " not in raw:
+              raw = base64.b64decode(re.sub(r"\s+", "", raw), validate=True).decode("ascii")
+          m = re.fullmatch(r"\s*-----BEGIN (OPENSSH PRIVATE KEY|RSA PRIVATE KEY|EC PRIVATE KEY|PRIVATE KEY)-----\s*(.*?)\s*-----END \1-----\s*", raw, re.S)
+          if not m: raise SystemExit("Formato de clave no admitido")
+          kind, body = m.groups()
+          body = re.sub(r"\s+", "", body)
+          base64.b64decode(body, validate=True)
+          Path(os.environ["KEY_PATH"]).write_text("-----BEGIN "+kind+"-----\n"+"\n".join(body[i:i+64] for i in range(0,len(body),64))+"\n-----END "+kind+"-----\n")
+          PY
+          ssh-keygen -y -P '' -f "$key" >/dev/null
+          hostfile=$(mktemp)
+          trap 'rm -f "$key" "$hostfile"' EXIT
+          ssh-keyscan -T 10 -t ed25519 64.176.222.144 2>/dev/null > "$hostfile"
+          test -s "$hostfile"
+          actual=$(ssh-keygen -lf "$hostfile" -E sha256 | awk '{print $2}')
+          test "$actual" = 'SHA256:WUWpEGhaFCAhwUPo70AUTMGx3QpcYWvWxAiuf7C+17I' || { echo 'Huella no coincide; acceso cancelado'; exit 1; }
+          node --check backend/customer-server.cjs
+          bash -n backend/stage-https-and-backups.sh
+          tar -C backend -cf - stage-https-and-backups.sh customer-server.cjs | ssh -i "$key" -o UserKnownHostsFile="$hostfile" -o StrictHostKeyChecking=yes -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=12 root@64.176.222.144 'set -eu; stage=$(mktemp -d); trap "rm -rf \"$stage\"" EXIT; tar -xf - -C "$stage"; bash "$stage/stage-https-and-backups.sh"'
