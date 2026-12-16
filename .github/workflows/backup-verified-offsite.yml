@@ -2,7 +2,7 @@ name: GPS Ecuador - respaldo cifrado y prueba de restauracion
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'mejoras/mapa-historial-v1']
+    branches: [main]
     paths: ['.github/workflows/backup-verified-offsite.yml']
 concurrency:
   group: gps-vps-release
@@ -11,7 +11,6 @@ permissions:
   contents: read
 jobs:
   backup:
-    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.event.head_commit.message == 'Respaldar y verificar datos VPS antes de actualización 0.2.0'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

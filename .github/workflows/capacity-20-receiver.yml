@@ -2,12 +2,16 @@ name: GPS Ecuador - prueba capacidad 20 rastreadores
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'mejoras/mapa-historial-v1']
     paths: ['.github/workflows/capacity-20-receiver.yml']
+concurrency:
+  group: gps-vps-release
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
   capacity:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.event.head_commit.message == 'Verificar capacidad de 20 rastreadores tras actualización GPS 0.2.0'
     runs-on: ubuntu-latest
     timeout-minutes: 7
     steps:

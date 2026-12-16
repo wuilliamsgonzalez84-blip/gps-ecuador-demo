@@ -2,11 +2,10 @@ name: GPS Ecuador Play Bundle
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'mejoras/mapa-historial-v1']
+    branches: [main]
     paths: ['.github/workflows/android-play-bundle.yml']
 jobs:
   bundle:
-    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.event.head_commit.message == 'Verificar VPS y firmar candidato 0.2.0 autorizado 2026-12-16'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
