@@ -52,6 +52,7 @@ class VehicleMapActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Language.init(this)
         Appearance.apply(this)
         super.onCreate(savedInstanceState)
         val markers = JSONArray()
@@ -66,7 +67,7 @@ class VehicleMapActivity : Activity() {
                     if (!lat.isFinite() || !lon.isFinite() || lat !in -90.0..90.0 || lon !in -180.0..180.0) continue
                     markers.put(JSONObject().put("latitude", lat).put("longitude", lon)
                         .put("id", point.optInt("id", 0))
-                        .put("name", point.optString("name", "Vehículo"))
+                        .put("name", point.optString("name", tr("Vehículo")))
                         .put("icon", point.optString("icon", "default"))
                         .put("recordedAt", point.optString("recordedAt", ""))
                         .put("speedKmh", point.opt("speedKmh") ?: JSONObject.NULL)
@@ -83,7 +84,7 @@ class VehicleMapActivity : Activity() {
             val lon = intent.getDoubleExtra("longitude", Double.NaN)
             if (lat.isFinite() && lon.isFinite() && lat in -90.0..90.0 && lon in -180.0..180.0) {
                 markers.put(JSONObject().put("latitude", lat).put("longitude", lon)
-                    .put("id", intent.getIntExtra("vehicleId", 0)).put("name", "Última posición registrada").put("recordedAt", intent.getStringExtra("recordedAt") ?: ""))
+                    .put("id", intent.getIntExtra("vehicleId", 0)).put("name", tr("Última posición registrada")).put("recordedAt", intent.getStringExtra("recordedAt") ?: ""))
             }
         }
         if (markers.length() == 0) { finish(); return }
@@ -91,32 +92,32 @@ class VehicleMapActivity : Activity() {
         latestMarkers = markers
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(TextView(this).apply {
-            text = "GPS Ecuador · Mapa de vehículos"
+            text = tr("GPS Ecuador · Mapa de vehículos")
             textSize = 18f
             setPadding(18, 22, 18, 14)
         })
-        val status = TextView(this).apply { text = "Posiciones del último reporte · Actualización manual"; setPadding(18, 8, 18, 8) }
-        val vehicleSummary = TextView(this).apply { text = "Estado de los vehículos: consulta pendiente"; setPadding(18, 4, 18, 8) }
+        val status = TextView(this).apply { text = tr("Posiciones del último reporte · Actualización manual"); setPadding(18, 8, 18, 8) }
+        val vehicleSummary = TextView(this).apply { text = tr("Estado de los vehículos: consulta pendiente"); setPadding(18, 4, 18, 8) }
         root.addView(status)
         root.addView(vehicleSummary)
-        val autoButton = Button(this).apply { text = "Activar actualización automática (15 s)" }
+        val autoButton = Button(this).apply { text = tr("Activar actualización automática (15 s)") }
         root.addView(autoButton)
         autoButton.setOnClickListener {
             autoRefresh = !autoRefresh
-            autoButton.text = if (autoRefresh) "Detener actualización automática" else "Activar actualización automática (15 s)"
+            autoButton.text = if (autoRefresh) tr("Detener actualización automática") else tr("Activar actualización automática (15 s)")
             stopPolling()
             if (autoRefresh && screenVisible) refreshHandler.post(refreshTask)
-            if (!autoRefresh) status.text = "Actualización automática detenida"
+            if (!autoRefresh) status.text = tr("Actualización automática detenida")
         }
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val vehiclePicker = Spinner(this).apply {
-            contentDescription = "Vehículo para consultar historial"
+            contentDescription = tr("Vehículo para consultar historial")
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
         val range = Spinner(this).apply {
-            contentDescription = "Período del historial"
+            contentDescription = tr("Período del historial")
             adapter = ArrayAdapter(this@VehicleMapActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("Últimas 24 h", "Últimos 3 días", "Últimos 7 días"))
+                listOf(tr("Últimas 24 h"), tr("Últimos 3 días"), tr("Últimos 7 días")))
         }
         val vehicleIds = mutableListOf<Int>()
         fun updateVehicles(items: Map<Int, String>) {
@@ -124,21 +125,21 @@ class VehicleMapActivity : Activity() {
             vehicleIds.clear()
             vehicleIds.addAll(items.keys.filter { it > 0 }.sorted())
             vehiclePicker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
-                vehicleIds.map { id -> items[id] ?: "Vehículo $id" })
+                vehicleIds.map { id -> items[id] ?: bi("Vehículo $id","Vehicle $id") })
             val chosen = vehicleIds.indexOf(previous ?: intent.getIntExtra("vehicleId", 0))
             if (chosen >= 0) vehiclePicker.setSelection(chosen)
         }
         val initialVehicles = (0 until markers.length()).mapNotNull { markers.optJSONObject(it) }
-            .associate { it.optInt("id") to it.optString("name", "Vehículo") }
+            .associate { it.optInt("id") to it.optString("name", tr("Vehículo")) }
         updateVehicles(initialVehicles)
         controls.addView(vehiclePicker)
-        val refresh = Button(this).apply { text = "Actualizar" }
+        val refresh = Button(this).apply { text = tr("Actualizar") }
         controls.addView(refresh)
         root.addView(controls)
         val historyControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         range.layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         historyControls.addView(range)
-        val historyButton = Button(this).apply { text = "Ver historial" }
+        val historyButton = Button(this).apply { text = tr("Ver historial") }
         historyControls.addView(historyButton)
         root.addView(historyControls)
         val serverUrl = intent.getStringExtra("serverUrl")
@@ -150,7 +151,7 @@ class VehicleMapActivity : Activity() {
         refresh.setOnClickListener {
             if (serverUrl == null || token == null) return@setOnClickListener
             if (!refreshing.compareAndSet(false, true)) return@setOnClickListener
-            if (!routeRequestInFlight) status.text = "Actualizando posiciones..."
+            if (!routeRequestInFlight) status.text = tr("Actualizando posiciones...")
             Thread {
                 try {
                     val api = CustomerApi(serverUrl)
@@ -161,7 +162,7 @@ class VehicleMapActivity : Activity() {
                     for (i in 0 until vehicles.length()) {
                         val v = vehicles.getJSONObject(i)
                         icons[v.getInt("id")] = v.optString("icon", "default")
-                        allowed[v.getInt("id")] = v.optString("name", "Vehículo")
+                        allowed[v.getInt("id")] = v.optString("name", tr("Vehículo"))
                     }
                     val latest = JSONArray()
                     for (i in 0 until positions.length()) {
@@ -191,12 +192,12 @@ class VehicleMapActivity : Activity() {
                             map?.evaluateJavascript("clearRoute();", null)
                         }
                         if (loaded) map?.evaluateJavascript("renderPositions(" + JSONObject.quote(latest.toString()) + "," + (!hadPositions) + ");", null)
-                        if (!routeRequestInFlight) status.text = "Última consulta: ${java.time.LocalTime.now().withNano(0)} · ${latest.length()} con ubicación"
+                        if (!routeRequestInFlight) status.text = bi("Última consulta: ${java.time.LocalTime.now().withNano(0)} · ${latest.length()} con ubicación","Last refresh: ${java.time.LocalTime.now().withNano(0)} · ${latest.length()} with location")
                         vehicleSummary.text = summarizeVehicleAges(latest)
                     }
                 } catch (e: Exception) { runOnUiThread {
                     if (!isDestroyed && !isFinishing) {
-                        status.text = "No se pudo actualizar. Las posiciones mostradas son anteriores."
+                        status.text = tr("No se pudo actualizar. Las posiciones mostradas son anteriores.")
                         vehicleSummary.text = summarizeVehicleAges(latestMarkers)
                         if (e.message in listOf("Servidor HTTP 401", "Servidor HTTP 403")) {
                             latestMarkers = JSONArray()
@@ -211,7 +212,7 @@ class VehicleMapActivity : Activity() {
         historyButton.setOnClickListener {
             if (serverUrl == null || token == null) return@setOnClickListener
             val id = vehicleIds.getOrNull(vehiclePicker.selectedItemPosition)
-            if (id == null || id <= 0) { status.text = "Selecciona un vehículo autorizado"; return@setOnClickListener }
+            if (id == null || id <= 0) { status.text = tr("Selecciona un vehículo autorizado"); return@setOnClickListener }
             if (!loaded || routeRequestInFlight) return@setOnClickListener
             val days = listOf(1L, 3L, 7L)[range.selectedItemPosition.coerceIn(0, 2)]
             routeRequestInFlight = true
@@ -219,7 +220,7 @@ class VehicleMapActivity : Activity() {
             val requestId = ++historyRequest
             routeVehicleId = id
             map?.evaluateJavascript("clearRoute();", null)
-            status.text = "Consultando recorrido..."
+            status.text = tr("Consultando recorrido...")
             Thread {
                 try {
                     val to = Instant.now()
@@ -237,12 +238,12 @@ class VehicleMapActivity : Activity() {
                     runOnUiThread {
                         if (isDestroyed || isFinishing || requestId != historyRequest) return@runOnUiThread
                         if (loaded) map?.evaluateJavascript("renderRoute(" + JSONObject.quote(coords.toString()) + "," + (positions.length() >= 500) + ");", null)
-                        status.text = "Vehículo $id · ${coords.length()} puntos · últimos $days día(s)"
-                        if (positions.length() >= 500) status.append(" · Límite de 500; recorrido parcial")
+                        status.text = bi("Vehículo $id · ${coords.length()} puntos · últimos $days día(s)","Vehicle $id · ${coords.length()} points · last $days day(s)")
+                        if (positions.length() >= 500) status.append(tr(" · Límite de 500; recorrido parcial"))
                     }
                 } catch (e: Exception) { runOnUiThread {
                     if (!isDestroyed && !isFinishing) {
-                        status.text = "No se pudo consultar el recorrido."
+                        status.text = tr("No se pudo consultar el recorrido.")
                         if (e.message in listOf("Servidor HTTP 401", "Servidor HTTP 403")) {
                             map?.evaluateJavascript("clearPrivateData();", null)
                             finish()
@@ -277,22 +278,23 @@ class VehicleMapActivity : Activity() {
         // Private marker data is passed only after loading the static map document;
         // it is never embedded in a script tag or URL.
         val html = """
-            <!doctype html><html lang="es"><head><meta name="viewport" content="width=device-width,initial-scale=1">
+            <!doctype html><html lang="${Language.code()}"><head><meta name="viewport" content="width=device-width,initial-scale=1">
             <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
             <style>html,body{height:100%;margin:0;font:14px system-ui,sans-serif;background:#f1f6f5}body{display:flex;flex-direction:column}#map{flex:1;min-height:90px}.notice{padding:8px;color:#163c40;background:#e1f1ee;font:12px system-ui,sans-serif}#replay{padding:8px;background:white;color:#163c40}#replay[hidden]{display:none}#replay input{width:100%;accent-color:#007e75}#replay button{padding:8px;border:1px solid #087e75;border-radius:6px;background:white;color:#075b55}#replayTime{font-size:12px}
             ${Appearance.mapStyle(this)}
             </style></head>
-            <body><div id="map"></div><div class="notice">Últimas posiciones guardadas · No es rastreo en vivo</div>
-            <section id="replay" hidden aria-label="Reproducción de recorrido">
-              <button id="prev" type="button">Anterior</button>
-              <button id="play" type="button">Reproducir</button>
-              <button id="next" type="button">Siguiente</button>
-              <input id="seek" type="range" min="0" max="0" value="0" aria-label="Punto del recorrido">
+            <body><div id="map"></div><div class="notice">${bi("Últimas posiciones guardadas · No es rastreo en vivo","Latest saved positions · Not live tracking")}</div>
+            <section id="replay" hidden aria-label="${bi("Reproducción de recorrido","Route playback")}">
+              <button id="prev" type="button">${bi("Anterior","Previous")}</button>
+              <button id="play" type="button">${bi("Reproducir","Play")}</button>
+              <button id="next" type="button">${bi("Siguiente","Next")}</button>
+              <input id="seek" type="range" min="0" max="0" value="0" aria-label="${bi("Punto del recorrido","Route point")}">
               <div id="replayTime" aria-live="polite"></div>
-              <small>Reproduce puntos registrados, no el tiempo real.</small>
+              <small>${bi("Reproduce puntos registrados, no el tiempo real.","Replays recorded points, not real time.")}</small>
             </section>
             <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
             <script>
+              const loc=(es,en)=>document.documentElement?.lang==='en'?en:es;
               const map = L.map('map').setView([0,0],2);
               L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
                 maxZoom:19,attribution:'&copy; OpenStreetMap contributors'
@@ -300,14 +302,14 @@ class VehicleMapActivity : Activity() {
               const positionLayer = L.layerGroup().addTo(map);
               const routeLayer = L.layerGroup().addTo(map);
               function lastSeen(value) {
-                if (!value) return {label:'Sin hora de reporte', color:'#777777'};
+                if (!value) return {label:loc('Sin hora de reporte','No report time'), color:'#777777'};
                 const ms = Date.parse(value);
-                if (!Number.isFinite(ms)) return {label:'Hora desconocida', color:'#777777'};
+                if (!Number.isFinite(ms)) return {label:loc('Hora desconocida','Unknown time'), color:'#777777'};
                 const age = Date.now() - ms;
-                if (age < -120000) return {label:'Hora del dispositivo por verificar', color:'#777777'};
-                if (age < 120000) return {label:'Reporte reciente (menos de 2 min)', color:'#14804a'};
-                if (age < 900000) return {label:'Último reporte hace '+Math.floor(age/60000)+' min', color:'#d18a00'};
-                return {label:'Sin reporte reciente ('+Math.floor(age/60000)+' min)', color:'#777777'};
+                if (age < -120000) return {label:loc('Hora del dispositivo por verificar','Device time needs verification'), color:'#777777'};
+                if (age < 120000) return {label:loc('Reporte reciente (menos de 2 min)','Recent report (under 2 min)'), color:'#14804a'};
+                if (age < 900000) return {label:loc('Último reporte hace ','Last report ')+Math.floor(age/60000)+' min', color:'#d18a00'};
+                return {label:loc('Sin reporte reciente (','No recent report (')+Math.floor(age/60000)+' min)', color:'#777777'};
               }
               const replayLayer = L.layerGroup().addTo(map);
               const replay = document.getElementById('replay');
@@ -316,13 +318,13 @@ class VehicleMapActivity : Activity() {
               let replayPoints = [], replayIndex = 0, replayTimer = null;
               function pauseReplay() {
                 if (replayTimer !== null) clearInterval(replayTimer);
-                replayTimer = null; play.textContent = 'Reproducir';
+                replayTimer = null; play.textContent = loc('Reproducir','Play');
               }
               function clearRoute() {
                 pauseReplay(); replayPoints = []; replayIndex = 0;
                 routeLayer.clearLayers(); replayLayer.clearLayers();
                 replay.hidden = true;
-                document.querySelector('.notice').textContent = 'Últimas posiciones guardadas · No es rastreo en vivo';
+                document.querySelector('.notice').textContent = loc('Últimas posiciones guardadas · No es rastreo en vivo','Latest saved positions · Not live tracking');
                 map.invalidateSize();
               }
               function clearPrivateData() {
@@ -336,7 +338,7 @@ class VehicleMapActivity : Activity() {
                 replayLayer.clearLayers();
                 L.circleMarker([p.lat,p.lon],{radius:10,color:'#007e75',weight:3,fillColor:'#fff',fillOpacity:1}).addTo(replayLayer);
                 map.panTo([p.lat,p.lon]);
-                document.getElementById('replayTime').textContent = 'Punto '+(replayIndex+1)+' / '+replayPoints.length+' · '+(Number.isFinite(p.time)?new Date(p.time).toLocaleString('es-EC'):'Hora no disponible');
+                document.getElementById('replayTime').textContent = loc('Punto ','Point ')+(replayIndex+1)+' / '+replayPoints.length+' · '+(Number.isFinite(p.time)?new Date(p.time).toLocaleString(loc('es-EC','en-US')):loc('Hora no disponible','Time unavailable'));
               }
               document.getElementById('prev').onclick = () => { pauseReplay(); showReplayPoint(replayIndex-1); };
               document.getElementById('next').onclick = () => { pauseReplay(); showReplayPoint(replayIndex+1); };
@@ -345,7 +347,7 @@ class VehicleMapActivity : Activity() {
                 if (replayTimer !== null) { pauseReplay(); return; }
                 if (replayPoints.length < 2) return;
                 if (replayIndex >= replayPoints.length-1) showReplayPoint(0);
-                play.textContent = 'Pausar';
+                play.textContent = loc('Pausar','Pause');
                 replayTimer = setInterval(() => {
                   showReplayPoint(replayIndex+1);
                   if (replayIndex >= replayPoints.length-1) pauseReplay();
@@ -353,14 +355,14 @@ class VehicleMapActivity : Activity() {
               };
               function motionLabel(recordedAt, speed) {
                 const age = Date.now() - Date.parse(recordedAt);
-                if (!Number.isFinite(age) || age < -120000 || age >= 120000) return 'Movimiento actual: desconocido';
-                if (typeof speed !== 'number' || !Number.isFinite(speed) || speed < 0 || speed >= 65535) return 'Movimiento: sin telemetría';
-                return speed === 0 ? 'Detenido al último reporte' : 'En movimiento al último reporte';
+                if (!Number.isFinite(age) || age < -120000 || age >= 120000) return loc('Movimiento actual: desconocido','Current movement: unknown');
+                if (typeof speed !== 'number' || !Number.isFinite(speed) || speed < 0 || speed >= 65535) return loc('Movimiento: sin telemetría','Movement: telemetry unavailable');
+                return speed === 0 ? loc('Detenido al último reporte','Stopped at latest report') : loc('En movimiento al último reporte','Moving at latest report');
               }
               function headingLabel(angle) {
-                if (typeof angle !== 'number' || !Number.isFinite(angle) || angle < 0 || angle >= 360) return 'Rumbo: no disponible';
-                const dirs = ['N','NE','E','SE','S','SO','O','NO'];
-                return 'Rumbo reportado: '+dirs[Math.round(angle/45)%8]+' ('+angle+'°)';
+                if (typeof angle !== 'number' || !Number.isFinite(angle) || angle < 0 || angle >= 360) return loc('Rumbo: no disponible','Heading unavailable');
+                const dirs = document.documentElement?.lang==='en'?['N','NE','E','SE','S','SW','W','NW']:['N','NE','E','SE','S','SO','O','NO'];
+                return loc('Rumbo reportado: ','Reported heading: ')+dirs[Math.round(angle/45)%8]+' ('+angle+'°)';
               }
               function renderPositions(json, fit) {
                 const items = JSON.parse(json);
@@ -371,18 +373,18 @@ class VehicleMapActivity : Activity() {
                   if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
                   const label = document.createElement('div');
                   const title = document.createElement('strong');
-                  title.textContent = p.name || ('Vehículo ' + p.id);
+                  title.textContent = p.name || (loc('Vehículo ','Vehicle ') + p.id);
                   label.appendChild(title);
                   const time = document.createElement('div');
                   const seen = lastSeen(p.recordedAt);
                   time.textContent = seen.label;
                   label.appendChild(time);
                   const date = document.createElement('div');
-                  date.textContent = p.recordedAt ? ('Fecha: '+new Date(p.recordedAt).toLocaleString('es-EC')) : 'Fecha no disponible';
+                  date.textContent = p.recordedAt ? (loc('Fecha: ','Date: ')+new Date(p.recordedAt).toLocaleString(loc('es-EC','en-US'))) : loc('Fecha no disponible','Date unavailable');
                   label.appendChild(date);
                   const speed = document.createElement('div');
                   const kmh = Number(p.speedKmh);
-                  speed.textContent = p.speedKmh !== null && p.speedKmh !== undefined && Number.isFinite(kmh) && kmh >= 0 ? ('Velocidad reportada: '+kmh.toFixed(1)+' km/h') : 'Velocidad: no disponible';
+                  speed.textContent = p.speedKmh !== null && p.speedKmh !== undefined && Number.isFinite(kmh) && kmh >= 0 ? (loc('Velocidad reportada: ','Reported speed: ')+kmh.toFixed(1)+' km/h') : loc('Velocidad: no disponible','Speed unavailable');
                   label.appendChild(speed);
                   const motion = document.createElement('div');
                   motion.textContent = motionLabel(p.recordedAt,p.speedKmh);
@@ -391,12 +393,12 @@ class VehicleMapActivity : Activity() {
                   heading.textContent = headingLabel(p.headingDegrees);
                   label.appendChild(heading);
                   const io = document.createElement('div');
-                  const boolLabel = v => typeof v === 'boolean' ? (v ? 'Sí' : 'No') : 'No disponible';
-                  const voltLabel = v => typeof v === 'number' && Number.isFinite(v) && v >= 0 ? (v/1000).toFixed(2)+' V' : 'No disponible';
-                  io.textContent = 'Último reporte · Ignición: '+boolLabel(p.ignitionOn)+' · Sensor de movimiento: '+boolLabel(p.movementDetected);
+                  const boolLabel = v => typeof v === 'boolean' ? (v ? loc('Sí','Yes') : 'No') : loc('No disponible','Unavailable');
+                  const voltLabel = v => typeof v === 'number' && Number.isFinite(v) && v >= 0 ? (v/1000).toFixed(2)+' V' : loc('No disponible','Unavailable');
+                  io.textContent = loc('Último reporte · Ignición: ','Latest report · Ignition: ')+boolLabel(p.ignitionOn)+loc(' · Sensor de movimiento: ',' · Motion sensor: ')+boolLabel(p.movementDetected);
                   label.appendChild(io);
                   const power = document.createElement('div');
-                  power.textContent = 'Alimentación: '+voltLabel(p.externalMv)+' · Batería GPS: '+voltLabel(p.internalMv);
+                  power.textContent = loc('Alimentación: ','Power supply: ')+voltLabel(p.externalMv)+loc(' · Batería GPS: ',' · GPS battery: ')+voltLabel(p.internalMv);
                   label.appendChild(power);
                   const glyph = ({car:'🚗',pickup:'🛻',motorcycle:'🏍',truck:'🚚'})[p.icon];
                   if (typeof glyph === 'string') {
@@ -418,7 +420,7 @@ class VehicleMapActivity : Activity() {
                 const points = raw.map(p => ({
                   lat: Number(p.lat), lon: Number(p.lon), time: Date.parse(p.time || ''), rawTime: p.time || ''
                 })).filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat)<=90 && Math.abs(p.lon)<=180);
-                if (!points.length) { document.querySelector('.notice').textContent = 'Sin posiciones para el período seleccionado'; return; }
+                if (!points.length) { document.querySelector('.notice').textContent = loc('Sin posiciones para el período seleccionado','No positions for the selected period'); return; }
                 const bounds = [];
                 let segment = [], gaps = 0, distanceKm = 0, movingSeconds = 0;
                 const pointLayer = L.layerGroup().addTo(routeLayer);
@@ -445,14 +447,14 @@ class VehicleMapActivity : Activity() {
                   }
                   segment.push(coord);
                   const detail = document.createElement('div');
-                  const stamp = Number.isFinite(p.time) ? new Date(p.time).toLocaleString('es-EC') : 'Hora no disponible';
-                  detail.textContent = 'Punto '+(bounds.length)+' de '+points.length+' · '+stamp;
+                  const stamp = Number.isFinite(p.time) ? new Date(p.time).toLocaleString(loc('es-EC','en-US')) : loc('Hora no disponible','Time unavailable');
+                  detail.textContent = loc('Punto ','Point ')+(bounds.length)+loc(' de ',' of ')+points.length+' · '+stamp;
                   if (previous) {
                     const elapsed = (p.time-previous.time)/1000;
                     const traveled = map.distance([previous.lat,previous.lon],coord)/1000;
                     if (elapsed > 0 && elapsed <= 300 && traveled <= 0.5 && traveled/(elapsed/3600) <= 120) {
                       const speed = traveled/(elapsed/3600);
-                      detail.textContent += ' · Velocidad estimada entre puntos: '+speed.toFixed(1)+' km/h';
+                      detail.textContent += loc(' · Velocidad estimada entre puntos: ',' · Estimated speed between points: ')+speed.toFixed(1)+' km/h';
                     }
                   }
                   L.circleMarker(coord,{radius:4,color:'#205b9f',fillColor:'#ffffff',fillOpacity:1,weight:2})
@@ -461,16 +463,16 @@ class VehicleMapActivity : Activity() {
                 }
                 flush();
                 L.circleMarker(bounds[0],{radius:7,color:'#14804a',fillOpacity:1})
-                  .addTo(routeLayer).bindPopup('Inicio de posiciones registradas');
+                  .addTo(routeLayer).bindPopup(loc('Inicio de posiciones registradas','Start of recorded positions'));
                 L.circleMarker(bounds[bounds.length-1],{radius:7,color:'#be4b00',fillOpacity:1})
-                  .addTo(routeLayer).bindPopup('Última posición del recorrido');
+                  .addTo(routeLayer).bindPopup(loc('Última posición del recorrido','Last route position'));
                 const notice = document.querySelector('.notice');
                 if (notice) {
                   const validTimes = points.filter(p=>Number.isFinite(p.time)).map(p=>p.time);
                   const duration = validTimes.length > 1 ? Math.max(...validTimes)-Math.min(...validTimes) : 0;
-                  const durationText = duration > 0 ? Math.floor(duration/3600000)+' h '+Math.floor((duration%3600000)/60000)+' min' : 'sin datos';
-                  const avg = movingSeconds > 0 ? (distanceKm/(movingSeconds/3600)).toFixed(1)+' km/h' : 'sin datos';
-                  notice.textContent = (partial?'Historial limitado a 500 registros · ':'')+points.length+' puntos · '+gaps+' saltos · Distancia parcial: '+distanceKm.toFixed(2)+' km · Tiempo entre primera y última posición: '+durationText+' · Velocidad media estimada en tramos conectados: '+avg;
+                  const durationText = duration > 0 ? Math.floor(duration/3600000)+' h '+Math.floor((duration%3600000)/60000)+' min' : loc('sin datos','no data');
+                  const avg = movingSeconds > 0 ? (distanceKm/(movingSeconds/3600)).toFixed(1)+' km/h' : loc('sin datos','no data');
+                  notice.textContent = (partial?loc('Historial limitado a 500 registros · ','History limited to 500 records · '):'')+points.length+loc(' puntos · ',' points · ')+gaps+loc(' saltos · Distancia parcial: ',' gaps · Partial distance: ')+distanceKm.toFixed(2)+loc(' km · Tiempo entre primera y última posición: ',' km · Time between first and last position: ')+durationText+loc(' · Velocidad media estimada en tramos conectados: ',' · Estimated average speed on connected segments: ')+avg;
                 }
                 replayPoints = points;
                 seek.max = String(points.length-1);
@@ -501,7 +503,7 @@ class VehicleMapActivity : Activity() {
                 else -> old++
             }
         }
-        return "Reportes: $recent recientes · $delayed con demora · $old antiguos · $unknown sin hora válida"
+        return bi("Reportes: $recent recientes · $delayed con demora · $old antiguos · $unknown sin hora válida","Reports: $recent recent · $delayed delayed · $old old · $unknown invalid time")
     }
 
     override fun onDestroy() {

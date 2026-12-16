@@ -35,7 +35,7 @@ class LocationService : Service() {
         val url = remoteUrl
         val vehicleId = remoteVehicleId
         if (token == null || url == null || vehicleId <= 0) {
-            notifyStatus("GPS local activo · posiciones privadas")
+            notifyStatus(tr("GPS local activo · posiciones privadas"))
         } else if (lastUpdateElapsed - lastSentElapsed >= 15_000L && sending.compareAndSet(false, true)) {
             lastSentElapsed = lastUpdateElapsed
             val latitude = location.latitude
@@ -46,10 +46,10 @@ class LocationService : Service() {
                     // Detener/cerrar sesión invalida la autorización de nuevos envíos.
                     if (remoteToken == token && remoteVehicleId == vehicleId) {
                         CustomerApi(url).sendPhonePosition(token, vehicleId, latitude, longitude, recordedAt)
-                        notifyStatus("GPS Ecuador · última posición enviada a Vultr")
+                        notifyStatus(tr("GPS Ecuador · última posición enviada a Vultr"))
                     }
                 } catch (_: Exception) {
-                    notifyStatus("GPS Ecuador · sin conexión; posición guardada localmente")
+                    notifyStatus(tr("GPS Ecuador · sin conexión; posición guardada localmente"))
                 } finally {
                     sending.set(false)
                 }
@@ -58,10 +58,11 @@ class LocationService : Service() {
     }
 
     override fun onCreate() {
+        Language.init(this)
         super.onCreate()
         manager = getSystemService(LOCATION_SERVICE) as LocationManager
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "GPS Ecuador · seguimiento activo", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL, tr("GPS Ecuador · seguimiento activo"), NotificationManager.IMPORTANCE_LOW)
         )
     }
 
@@ -71,11 +72,11 @@ class LocationService : Service() {
             this, 0, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return Notification.Builder(this, CHANNEL)
-            .setContentTitle("GPS Ecuador · ubicación activa")
+            .setContentTitle(tr("GPS Ecuador · ubicación activa"))
             .setContentText(message)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .addAction(Notification.Action.Builder(null, "Detener GPS", stop).build())
+            .addAction(Notification.Action.Builder(null, tr("Detener GPS"), stop).build())
             .setOngoing(true)
             .build()
     }
@@ -113,7 +114,7 @@ class LocationService : Service() {
             remoteToken = null
             remoteVehicleId = 0
         }
-        val message = if (remoteToken != null) "Envío GPS autorizado · detener desde la notificación" else "Historial local · no transmite coordenadas"
+        val message = if (remoteToken != null) tr("Envío GPS autorizado · detener desde la notificación") else tr("Historial local · no transmite coordenadas")
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(
                 NOTIFICATION_ID, notification(message),
@@ -138,12 +139,12 @@ class LocationService : Service() {
                 else -> null
             }
             if (provider == null) {
-                notifyStatus("Activa la ubicación del teléfono")
+                notifyStatus(tr("Activa la ubicación del teléfono"))
                 stopSelf()
             } else {
                 manager.requestLocationUpdates(provider, 5000L, 10f, listener)
                 tracking = true
-                notifyStatus(if (remoteToken != null) "Esperando GPS · envío automático autorizado" else "Esperando señal GPS · historial privado")
+                notifyStatus(if (remoteToken != null) tr("Esperando GPS · envío automático autorizado") else tr("Esperando señal GPS · historial privado"))
             }
         } catch (e: SecurityException) {
             stopSelf()
@@ -173,3 +174,4 @@ class LocationService : Service() {
         const val EXTRA_VEHICLE_ID = "remote_vehicle_id"
     }
 }
+

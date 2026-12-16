@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname,'../app/src/main/java/ec/gpsecuador/mobile/VehicleMapActivity.kt'),'utf8');
 const script = source.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
-function setup() {
+function setup(language="es") {
   const elements = new Map();
   const el = id => {
     if (!elements.has(id)) elements.set(id,{textContent:'',hidden:true,value:'0',appendChild(){},disabled:false});
@@ -19,7 +19,7 @@ function setup() {
   }
   const map = {setView(){return this;},distance(a,b){return Math.hypot(a[0]-b[0],a[1]-b[1])*111000;},fitBounds(){},panTo(){},invalidateSize(){}};
   let tick;
-  const ctx = vm.createContext({document:{getElementById:el,querySelector:el,createElement:()=>({appendChild(){}})},L:{map:()=>map,tileLayer:layer,layerGroup:layer,circleMarker:layer,polyline:layer},setInterval(fn){tick=fn;return 1;},clearInterval(){tick=null;}});
+  const ctx = vm.createContext({document:{documentElement:{lang:language},getElementById:el,querySelector:el,createElement:()=>({appendChild(){}})},L:{map:()=>map,tileLayer:layer,layerGroup:layer,circleMarker:layer,polyline:layer},setInterval(fn){tick=fn;return 1;},clearInterval(){tick=null;}});
   vm.runInContext(script,ctx);
   return {ctx,el,tick:()=>tick?.(),isPlaying:()=>!!tick,layers};
 }
@@ -78,4 +78,12 @@ test('motion and heading require actual current telemetry; zero is a real readin
  assert.match(ctx.headingLabel(135),/SE/);
  assert.match(ctx.headingLabel(null),/no disponible/);
  assert.match(ctx.headingLabel(360),/no disponible/);
+});
+
+test('English map labels change with the app language and keep telemetry semantics',()=>{
+ const {ctx,el}=setup('en');
+ ctx.renderRoute(JSON.stringify(coords),false);
+ assert.match(el('replayTime').textContent,/Point 1 \/ 3/);
+ assert.match(ctx.headingLabel(270),/Reported heading: W/);
+ assert.match(ctx.motionLabel(new Date().toISOString(),0),/Stopped at latest report/);
 });

@@ -9,7 +9,7 @@ import android.content.res.Configuration
 object Appearance {
     private const val SETTINGS = "gps_appearance"
     private val modes = listOf("system", "light", "dark")
-    private val labels = arrayOf("Según el sistema", "Claro", "Oscuro")
+    private val labels = arrayOf(tr("Según el sistema"), tr("Claro"), tr("Oscuro"))
     private fun mode(context: Context): String =
         context.getSharedPreferences(SETTINGS, Context.MODE_PRIVATE).getString("mode", "system") ?: "system"
     fun dark(context: Context): Boolean = when(mode(context)) {
@@ -21,14 +21,14 @@ object Appearance {
         activity.setTheme(if(dark(activity)) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar)
     }
     fun choose(activity: Activity) {
-        AlertDialog.Builder(activity).setTitle("Apariencia de la aplicación")
+        AlertDialog.Builder(activity).setTitle(tr("Apariencia de la aplicación"))
             .setSingleChoiceItems(labels, modes.indexOf(mode(activity)).coerceAtLeast(0)) { dialog, selected ->
                 activity.getSharedPreferences(SETTINGS,Context.MODE_PRIVATE).edit().putString("mode",modes[selected]).apply()
                 dialog.dismiss()
-                AlertDialog.Builder(activity).setTitle("Preferencia guardada")
-                    .setMessage("El tema se aplicará al abrir una pantalla nueva y al volver a iniciar la aplicación. No cerramos automáticamente tu sesión ni detenemos el rastreo.")
-                    .setPositiveButton("Aceptar",null).show()
-            }.setNegativeButton("Cancelar",null).show()
+                AlertDialog.Builder(activity).setTitle(tr("Preferencia guardada"))
+                    .setMessage(tr("El tema se aplicará al abrir una pantalla nueva y al volver a iniciar la aplicación. No cerramos automáticamente tu sesión ni detenemos el rastreo."))
+                    .setPositiveButton(tr("Aceptar"),null).show()
+            }.setNegativeButton(tr("Cancelar"),null).show()
     }
     // Keep map tiles in their original colors, including the provider attribution and route overlays.
     fun mapStyle(context: Context): String = if(!dark(context)) "" else """
