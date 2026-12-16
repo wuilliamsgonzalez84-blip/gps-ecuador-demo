@@ -1,6 +1,9 @@
 name: GPS Ecuador - restaurar receptor Teltonika local
 on:
   workflow_dispatch:
+  push:
+    branches: ['mejoras/mapa-historial-v1']
+    paths: ['.github/workflows/restore-new-receiver.yml']
 concurrency:
   group: gps-vps-release
   cancel-in-progress: false
@@ -8,6 +11,7 @@ permissions:
   contents: read
 jobs:
   restore-receiver:
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Actualizar receptor GPS tras API y respaldo verificados 49786206775'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
