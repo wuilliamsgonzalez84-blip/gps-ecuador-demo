@@ -1,0 +1,19 @@
+name: GPS Ecuador - comprobar identidad del nuevo VPS
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/new-vultr-host-check.yml']
+permissions:
+  contents: read
+jobs:
+  host-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Obtener huella publica sin iniciar sesion
+        run: |
+          set -eu
+          ssh-keyscan -T 10 -t ed25519 64.176.222.144 2>/dev/null > /tmp/gps-host
+          test -s /tmp/gps-host
+          ssh-keygen -lf /tmp/gps-host -E sha256
