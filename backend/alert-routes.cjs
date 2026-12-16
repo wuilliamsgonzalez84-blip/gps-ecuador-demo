@@ -1,27 +1,32 @@
 'use strict';
 const express=require('express');
-const fields='id,vehicle_id,name,kind,enabled,latitude,longitude,radius_meters,limit_kmh,silence_minutes';
+const fields='id,vehicle_id,name,kind,enabled,latitude,longitude,radius_meters,limit_kmh,silence_minutes,voltage_limit_mv';
 const id=x=>typeof x==='number'&&Number.isSafeInteger(x)&&x>0;
 const param=x=>typeof x==='string'&&/^\d{1,15}$/.test(x)&&id(Number(x))?Number(x):null;
 const finite=(x,min,max)=>typeof x==='number'&&Number.isFinite(x)&&x>=min&&x<=max;
 function validateRule(body){
  if(!body||!id(body.vehicleId)||typeof body.name!=='string'||!body.name.trim()||body.name.trim().length>80||
    typeof body.enabled!=='boolean')return null;
- const b={vehicleId:body.vehicleId,name:body.name.trim(),kind:body.kind,enabled:body.enabled,latitude:null,longitude:null,radiusMeters:null,limitKmh:null,silenceMinutes:null};
+ const b={vehicleId:body.vehicleId,name:body.name.trim(),kind:body.kind,enabled:body.enabled,latitude:null,longitude:null,radiusMeters:null,limitKmh:null,silenceMinutes:null,voltageLimitMv:null};
+ const voltageRule=['external_power','internal_battery'].includes(body.kind);
+ if(!voltageRule&&body.voltageLimitMv!=null)return null;
  if(body.kind==='geofence'&&finite(body.latitude,-90,90)&&finite(body.longitude,-180,180)&&Number.isInteger(body.radiusMeters)&&finite(body.radiusMeters,100,50000)){
   Object.assign(b,{latitude:body.latitude,longitude:body.longitude,radiusMeters:body.radiusMeters});
  }else if(body.kind==='speed'&&Number.isInteger(body.limitKmh)&&finite(body.limitKmh,10,200)){
   b.limitKmh=body.limitKmh;
  }else if(body.kind==='signal'&&Number.isInteger(body.silenceMinutes)&&finite(body.silenceMinutes,5,1440)){
   b.silenceMinutes=body.silenceMinutes;
+ }else if(voltageRule&&Number.isInteger(body.voltageLimitMv)&&finite(body.voltageLimitMv,100,60000)){
+  if([body.latitude,body.longitude,body.radiusMeters,body.limitKmh,body.silenceMinutes].some(v=>v!=null))return null;
+  b.voltageLimitMv=body.voltageLimitMv;
  }else if(['ignition','watch','tow'].includes(body.kind)){
   if([body.latitude,body.longitude,body.radiusMeters,body.limitKmh,body.silenceMinutes].some(v=>v!=null))return null;
  }else return null;
  return b;
 }
-const values=b=>[b.vehicleId,b.name,b.kind,b.enabled,b.latitude,b.longitude,b.radiusMeters,b.limitKmh,b.silenceMinutes];
+const values=b=>[b.vehicleId,b.name,b.kind,b.enabled,b.latitude,b.longitude,b.radiusMeters,b.limitKmh,b.silenceMinutes,b.voltageLimitMv];
 const view=r=>({id:Number(r.id),vehicleId:Number(r.vehicle_id),name:r.name,kind:r.kind,enabled:r.enabled,
- latitude:r.latitude,longitude:r.longitude,radiusMeters:r.radius_meters,limitKmh:r.limit_kmh,silenceMinutes:r.silence_minutes});
+ latitude:r.latitude,longitude:r.longitude,radiusMeters:r.radius_meters,limitKmh:r.limit_kmh,silenceMinutes:r.silence_minutes,voltageLimitMv:r.voltage_limit_mv});
 function mountAlertRoutes(router,db){
  const safe=handler=>async(req,res)=>{
   try{await handler(req,res)}catch(e){
@@ -45,7 +50,7 @@ function mountAlertRoutes(router,db){
    if(!access.rowCount){await c.query('ROLLBACK');return res.status(403).json({error:'Vehicle not permitted'});}
    const count=await c.query('SELECT count(*)::int AS total FROM public.vehicle_alert_rules WHERE customer_id=$1 AND vehicle_id=$2',[req.customerId,b.vehicleId]);
    if(count.rows[0].total>=20){await c.query('ROLLBACK');return res.status(409).json({error:'Rule limit reached'});}
-   const r=await c.query('INSERT INTO public.vehicle_alert_rules(customer_id,vehicle_id,name,kind,enabled,latitude,longitude,radius_meters,limit_kmh,silence_minutes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING '+fields,[req.customerId,...values(b)]);
+   const r=await c.query('INSERT INTO public.vehicle_alert_rules(customer_id,vehicle_id,name,kind,enabled,latitude,longitude,radius_meters,limit_kmh,silence_minutes,voltage_limit_mv) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING '+fields,[req.customerId,...values(b)]);
    await c.query('COMMIT');res.status(201).json(view(r.rows[0]));
   }catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}
  }));
@@ -53,8 +58,8 @@ function mountAlertRoutes(router,db){
   const ruleId=param(req.params.id),b=validateRule(req.body);
   if(!ruleId||!b)return res.status(400).json({error:'Invalid rule'});
   // Vehicle ownership is immutable; on a configuration change start a fresh baseline.
-  const r=await db.query('UPDATE public.vehicle_alert_rules SET name=$4,enabled=$5,latitude=$6,longitude=$7,radius_meters=$8,limit_kmh=$9,silence_minutes=$10,state=NULL,configured_at=now() WHERE id=$1 AND customer_id=$2 AND vehicle_id=$3 AND kind=$11 RETURNING '+fields,
-   [ruleId,req.customerId,b.vehicleId,b.name,b.enabled,b.latitude,b.longitude,b.radiusMeters,b.limitKmh,b.silenceMinutes,b.kind]);
+  const r=await db.query('UPDATE public.vehicle_alert_rules SET name=$4,enabled=$5,latitude=$6,longitude=$7,radius_meters=$8,limit_kmh=$9,silence_minutes=$10,voltage_limit_mv=$11,state=NULL,configured_at=now() WHERE id=$1 AND customer_id=$2 AND vehicle_id=$3 AND kind=$12 RETURNING '+fields,
+   [ruleId,req.customerId,b.vehicleId,b.name,b.enabled,b.latitude,b.longitude,b.radiusMeters,b.limitKmh,b.silenceMinutes,b.voltageLimitMv,b.kind]);
   if(!r.rowCount)return res.status(404).json({error:'Rule not found'});
   res.json(view(r.rows[0]));
  }));

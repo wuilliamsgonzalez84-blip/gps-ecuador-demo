@@ -31,7 +31,7 @@ test('records older than the rule or delayed beyond the limit cannot initialize 
 });
 test('rule validation rejects malformed inputs and ignores injected ownership',()=>{
  const speed={vehicleId:1,name:' Speed ',kind:'speed',enabled:true,limitKmh:80,customerId:999};
- assert.deepEqual(validateRule(speed),{vehicleId:1,name:'Speed',kind:'speed',enabled:true,latitude:null,longitude:null,radiusMeters:null,limitKmh:80,silenceMinutes:null});
+ assert.deepEqual(validateRule(speed),{vehicleId:1,name:'Speed',kind:'speed',enabled:true,latitude:null,longitude:null,radiusMeters:null,limitKmh:80,silenceMinutes:null,voltageLimitMv:null});
  assert.equal(validateRule({...speed,vehicleId:'1'}),null);
  assert.equal(validateRule({...speed,limitKmh:201}),null);
  assert.equal(validateRule({...speed,kind:'geofence',latitude:91,longitude:0,radiusMeters:100}),null);
@@ -44,4 +44,15 @@ test('IO rules persist events on confirmed transitions and reject extraneous par
  assert.equal(f.events[0][1],'ignition_on');
  const rule={vehicleId:1,name:'Vigilancia',kind:'watch',enabled:false};
  assert.equal(validateRule(rule).kind,'watch');assert.equal(validateRule({...rule,limitKmh:80}),null);
+});
+
+test('voltage rule validation and persistence',async()=>{
+ const rule={vehicleId:1,name:'Voltaje',kind:'external_power',enabled:true,voltageLimitMv:2000};
+ assert.equal(validateRule(rule).voltageLimitMv,2000);
+ assert.equal(validateRule({...rule,voltageLimitMv:0}),null);
+ assert.equal(validateRule({...rule,voltageLimitMv:"2000"}),null);
+ assert.equal(validateRule({...rule,kind:'ignition'}),null);
+ const f=fixture();f.rule.kind='external_power';f.rule.voltage_limit_mv=2000;
+ for(const [i,externalMv] of [[1,12000],[2,12000],[3,0],[4,0]])await evaluateVehicleAlerts(f.db,1,{...p(i,0),externalMv},start+i*1000);
+ assert.equal(f.events[0][1],'external_voltage_low');
 });

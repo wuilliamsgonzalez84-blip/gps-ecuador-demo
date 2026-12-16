@@ -15,4 +15,11 @@ Las alertas por velocidad, geocercas y notificaciones todavía no están impleme
 - Codec 8 y 8E: se extraen 239 (ignición), 240 (movimiento), 66 (alimentación externa en mV) y 67 (batería interna en mV). Validar el mapa de identificadores y la configuración de envío en el FMC920 físico antes de habilitar alertas.
 - Campos opcionales: ausentes, ambiguos o con ancho inesperado se conservan como desconocidos. Solo se guardan con posición GPS válida por ahora. Los datos históricos no se rellenan artificialmente.
 - API autorizada y mapa: muestran los valores del último reporte, no en tiempo real garantizado. La ignición del dispositivo no equivale necesariamente a motor girando.
-- Prueba de tramas sintéticas para ambos códecs; pendiente comprobación física (ignición, movimiento, alimentación y batería) y recepción de I/O sin fix GPS. Reglas opt-in de transición de ignición, vigilancia de movimiento y posible remolque: dos muestras válidas consecutivas, primera referencia silenciosa, sin alertas ante datos antiguos o duplicados. No se activa una regla de vigilancia por defecto. Pendientes alertas de voltaje y validación física; no garantiza robo ni motor en marcha.
+- Prueba de tramas sintéticas para ambos códecs; pendiente comprobación física (ignición, movimiento, alimentación y batería) y recepción de I/O sin fix GPS. Reglas opt-in de transición de ignición, vigilancia de movimiento y posible remolque: dos muestras válidas consecutivas, primera referencia silenciosa, sin alertas ante datos antiguos o duplicados. No se activa una regla de vigilancia por defecto. Pendiente validación física; no garantiza robo ni motor en marcha.
+
+
+## Alertas de voltaje (configurables)
+- Dos reglas opt-in: alimentación externa baja e interna del GPS baja; umbral entero en mV (100–60000), sin valor predeterminado. Confirmar límites según instalación y mediciones de equipo físico.
+- Dos muestras consecutivas válidas bajo umbral disparan aviso; dos muestras por encima del umbral + máximo de 100 mV o 2% confirman recuperación. Si el primer estado confirmado es bajo, se avisa; tras una brecha larga se establece nueva referencia sin inventar transiciones.
+- Sin fix GPS válido, señal ausente, lectura caducada o repetida no confirma corte. Diferenciar caída de voltaje de un corte físico o de ausencia de reportes; batería interna del rastreador no es batería de arranque del vehículo.
+- El modo de alerta queda desactivado inicialmente en el formulario. Pruebas locales sintéticas, CI y validación física separadas.

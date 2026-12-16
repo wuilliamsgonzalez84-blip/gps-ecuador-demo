@@ -103,6 +103,15 @@ async function main(){
  for(const [i,on] of [[10,false],[11,false],[12,true],[13,true],[13,true]])await feed(i,0,{ignitionOn:on});
  assert.equal((await request('/alerts')).body.alerts.filter(a=>a.kind==='ignition_on').length,1);
  assert.equal((await request('/alerts',1)).body.alerts.length,0);
+ const voltage={vehicleId:Number(vehicles[0].id),name:'Alimentación de prueba',kind:'external_power',voltageLimitMv:2000,enabled:true};
+ assert.equal((await request('/alert-rules',1,'POST',voltage)).status,403);
+ const volt=await request('/alert-rules',0,'POST',voltage);assert.equal(volt.status,201);assert.equal(volt.body.voltageLimitMv,2000);
+ for(const [i,mv] of [[14,12000],[15,12000],[16,0],[17,0],[17,0],[18,2300],[19,2300]])await feed(i,0,{externalMv:mv});
+ const voltEvents=(await request('/alerts')).body.alerts;
+ assert.equal(voltEvents.filter(a=>a.kind==='external_voltage_low').length,1);
+ assert.equal(voltEvents.filter(a=>a.kind==='external_voltage_restored').length,1);
+ assert.equal((await request('/alerts',1)).body.alerts.length,0);
+ assert.equal((await request('/alert-rules/'+volt.body.id,0,'PUT',{...voltage,voltageLimitMv:2500})).body.voltageLimitMv,2500);
  const signal={vehicleId:Number(vehicles[0].id),name:'Sin reportes',kind:'signal',silenceMinutes:5,enabled:true};
  assert.equal((await request('/alert-rules',1,'POST',signal)).status,403);
  const sig=await request('/alert-rules',0,'POST',signal);

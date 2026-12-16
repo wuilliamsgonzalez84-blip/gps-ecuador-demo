@@ -51,3 +51,12 @@ test('IO alerts only use confirmed explicit signals; unknown interrupts confirma
  assert.deepEqual(run(evaluateIo,'tow',samples([[true,true],[true,true],[false,true],[null,true],[false,true],[false,true]])).events,['possible_tow']);
  assert.deepEqual(run(evaluateIo,'watch',samples([[false,true],[false,true],[false,false],[false,false],[false,true],[false,true]])).events,['watch_movement']);
 });
+
+test('voltage thresholds require two valid samples, hysteresis and distinguish internal and external',()=>{
+ const {evaluateVoltage}=require('../lib/alert-engine.cjs');
+ const samples=values=>values.map(([externalMv,internalMv],i)=>({...point(0,i,0),externalMv,internalMv}));
+ const values=[[12000,4000],[12000,4000],[0,4000],[null,4000],[0,4000],[0,4000],[1500,4000],[2100,4000],[2200,4000],[2200,4000]];
+ assert.deepEqual(run(evaluateVoltage,{kind:'external_power',voltageLimitMv:2000},samples(values)).events,['external_voltage_low','external_voltage_restored']);
+ assert.deepEqual(run(evaluateVoltage,{kind:'internal_battery',voltageLimitMv:3500},samples([[12000,3400],[12000,3400],[12000,3600],[12000,3600]])).events,['gps_battery_low','gps_battery_restored']);
+ assert.deepEqual(run(evaluateVoltage,{kind:'external_power',voltageLimitMv:2000},samples([[null,0],[null,0]])).events,[]);
+});

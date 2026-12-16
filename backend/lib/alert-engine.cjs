@@ -32,7 +32,7 @@ function advance(previous, observed, stamp, now, options){
  if(observed===base.current) return {state:{...next,pending:null,count:0},event:null};
  const count=base.pending===observed?base.count+1:1;
  if(count<2)return {state:{...next,pending:observed,count},event:null};
- const event=base.current===null?null:options.events[observed]||null;
+ const event=base.current===null?(before.current===null&&options.initial===observed?options.events[observed]:null):options.events[observed]||null;
  return {state:{current:observed,pending:null,count:0,lastAt:stamp},event:event?{type:event,recordedAt:new Date(stamp).toISOString()}:null};
 }
 function evaluateGeofence(rule,previous,position,now=Date.now()){
@@ -67,4 +67,17 @@ function evaluateIo(kind,previous,position,now=Date.now()){
  }else throw Error('Invalid IO rule');
  return advance(previous,observed,timestamp(position?.recordedAt),now,{events});
 }
-module.exports={distanceMeters,evaluateGeofence,evaluateSpeed,evaluateIo};
+function evaluateVoltage(rule,previous,position,now=Date.now()){
+ const limit=rule?.voltageLimitMv;
+ if(!Number.isInteger(limit)||limit<100||limit>60000||!['external_power','internal_battery'].includes(rule.kind))throw Error('Invalid voltage rule');
+ const external=rule.kind==='external_power';
+ const mv=external?position?.externalMv:position?.internalMv;
+ // A deadband of 100 mV minimum (2% of limit) prevents minor voltage fluctuations.
+ const margin=Math.max(100,Math.ceil(limit*.02));
+ const observed=!Number.isInteger(mv)||mv<0||mv>=65535?null:
+   mv<limit?'low':mv>=limit+margin?'normal':null;
+ return advance(previous,observed,timestamp(position?.recordedAt),now,{initial:'low',events:external?
+  {low:'external_voltage_low',normal:'external_voltage_restored'}:
+  {low:'gps_battery_low',normal:'gps_battery_restored'}});
+}
+module.exports={distanceMeters,evaluateGeofence,evaluateSpeed,evaluateIo,evaluateVoltage};
