@@ -1,6 +1,7 @@
 'use strict';
 /* Isolated customer API entrypoint. Does not replace the existing GPS receiver or API. */
 const express = require('express');
+const crypto = require('node:crypto');
 const {Pool} = require('pg');
 const customerRoutes = require('./customer-routes.cjs');
 const required=['PGHOST','PGDATABASE','PGUSER','PGPASSWORD'];
@@ -14,9 +15,36 @@ const db=new Pool({
 });
 const app=express();
 app.disable('x-powered-by');
-app.get('/health',(_req,res)=>res.json({status:'ok'}));
+app.set('trust proxy','loopback');
+app.use((_req,res,next)=>{res.set('Cache-Control','no-store');res.set('X-Content-Type-Options','nosniff');next();});
+app.get(['/health','/api/health'],async(_req,res)=>{
+  try {await db.query('SELECT 1');res.json({status:'ok'});}
+  catch {res.status(503).json({status:'unavailable'});}
+});
+// Single-process, bounded login throttling. Trust only the local reverse proxy.
+const windowMs=5*60*1000;
+const attempts=new Map();
+let globalStart=Date.now(),globalCount=0;
+const gc=setInterval(()=>{const now=Date.now();for(const [k,v] of attempts)if(now>=v.until)attempts.delete(k);},60000);gc.unref();
+function limited(key,max,now){
+  let item=attempts.get(key);
+  if(!item||now>=item.until){if(!item&&attempts.size>=10000)return true;item={count:0,until:now+windowMs};attempts.set(key,item);}
+  item.count++;return item.count>max;
+}
+app.post('/api/customer/login',express.json({limit:'4kb'}),(req,res,next)=>{
+  const now=Date.now();
+  if(now-globalStart>=windowMs){globalStart=now;globalCount=0;}
+  globalCount++;
+  const email=typeof req.body?.email==='string'?req.body.email.trim().toLowerCase().slice(0,254):'';
+  const emailKey=crypto.createHash('sha256').update(email).digest('hex');
+  if(globalCount>500||limited('ip:'+req.ip,30,now)||limited('account:'+emailKey,12,now)){
+    res.set('Retry-After','300');return res.status(429).json({error:'Try again later'});
+  }
+  next();
+});
 app.use('/api/customer',customerRoutes(db));
 app.use((_req,res)=>res.status(404).json({error:'Not found'}));
+app.use((err,_req,res,_next)=>res.status(err?.status===413?413:400).json({error:'Invalid request'}));
 const server=app.listen(port,'127.0.0.1',()=>console.log('Customer API on localhost:'+port));
 server.requestTimeout=10000;
 for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>server.close(()=>db.end().then(()=>process.exit(0))));
