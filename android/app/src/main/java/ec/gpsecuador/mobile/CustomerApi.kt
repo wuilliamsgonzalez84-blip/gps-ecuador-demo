@@ -44,5 +44,15 @@ class CustomerApi(private val baseUrl: String) {
         request("/api/customer/phone-position", "POST", JSONObject().put("vehicleId", vehicleId).put("latitude", latitude).put("longitude", longitude).put("recordedAt", recordedAt), token)
     fun history(token: String, vehicleId: Int, from: String, to: String): JSONObject =
         request("/api/customer/history?vehicleId=$vehicleId&from=${URLEncoder.encode(from, "UTF-8")}&to=${URLEncoder.encode(to, "UTF-8")}", token = token)
+    fun alertRules(token: String): JSONObject = request("/api/customer/alert-rules", token = token)
+    fun saveAlertRule(token: String, rule: JSONObject, id: Long? = null): JSONObject =
+        if (id == null) request("/api/customer/alert-rules", "POST", rule, token)
+        else request("/api/customer/alert-rules/$id", "PUT", rule, token)
+    fun deleteAlertRule(token: String, id: Long) { request("/api/customer/alert-rules/$id", "DELETE", token = token) }
+    fun alerts(token: String, beforeId: Long? = null): JSONObject =
+        request("/api/customer/alerts" + (beforeId?.let { "?beforeId=$it" } ?: ""), token = token)
+    fun markAlertRead(token: String, id: Long) {
+        request("/api/customer/alerts/$id/read", "POST", token = token)
+    }
     fun logout(token: String) { request("/api/customer/logout", "POST", token = token) }
 }

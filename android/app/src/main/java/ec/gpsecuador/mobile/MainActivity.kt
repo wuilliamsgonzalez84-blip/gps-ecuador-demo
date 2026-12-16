@@ -266,6 +266,24 @@ class MainActivity : Activity() {
                 } catch (e: Exception) { runOnUiThread { customerStatus.text = "No se pudieron consultar los vehículos: ${e.message}" } }
             }.start()
         } })
+        layout.addView(Button(this).apply {
+            text = "Alertas y geocercas"
+            setOnClickListener {
+                val token = customerToken
+                if (token == null) {
+                    customerStatus.text = "Inicia sesión para gestionar tus alertas"
+                    return@setOnClickListener
+                }
+                try {
+                    val url = serverUrl.text.toString().trim()
+                    AlertsPanel(this@MainActivity, CustomerApi(url), token) {
+                        customerToken == token && serverUrl.text.toString().trim() == url
+                    }.open()
+                } catch (_: Exception) {
+                    customerStatus.text = "No se pudo abrir el servidor HTTPS"
+                }
+            }
+        })
         state = TextView(this).apply { text = "Seguimiento desactivado" }
         layout.addView(state)
         layout.addView(Button(this).apply { text = "Iniciar GPS"; setOnClickListener { requestLocation() } })
