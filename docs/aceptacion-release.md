@@ -1,0 +1,29 @@
+# Aceptación de GPS Ecuador Pro — paso a producción
+
+**Estado:** rama de desarrollo, sin despliegue de las mejoras. Registrar evidencia, fecha, build y resultado por caso. No usar datos de clientes ni tarjetas reales.
+
+| Caso | Comprobación requerida |
+| --- | --- |
+| Recepción FMC920 LATAM | SIM Hologram activada, APN y endpoint acordes a configuración del receptor. Confirmar posición válida en BD, IMEI no expuesto, reconexión tras pérdida de red y reporte de velocidad/ignición/alimentación cuando disponibles. Verificar puerto real antes de configurar. |
+| Cuentas y flotas | Dos clientes diferentes y un administrador, con vehículos ficticios separados: comprobar acceso, gestión de observadores, revocación y ausencia de información ajena. |
+| Mapa e historial | Revisar zoom, filtros, reproducción, fecha y hora, posición antigua, historial vacío, pérdida de conexión y retorno. Usar dos teléfonos físicos incluyendo pantalla pequeña. |
+| Alertas | Activar reglas voluntariamente, generar cambios con hardware de prueba sin conducir de forma insegura, comprobar deduplicación, señal y bandeja. |
+| Push | Configurar Firebase según docs/notificaciones-push.md; verificar recepción, silencio y revocación en dos Android físicos. |
+| Mantenimiento y PDF | Comprobar fecha/km, historial y generación de PDF con datos autorizados, sin inventar odómetro. |
+| Idiomas y apariencia | Español/inglés, claro/oscuro/sistema, scroll, mensajes, lectura y texto ampliado. |
+| Enlace temporal | Crear desde Android; comprobar expiración, revocación y navegador sin sesión, sin envío de coordenadas a tercero hasta abrir mapa externo. |
+| Recuperación | Configurar remitente y servicio transaccional autorizado; entrega real a buzón de prueba, un solo uso, expiración y revocación. |
+| Mensualidades | Solo sandbox de Stripe, importe de servidor, cancelación, webhook firmado y conciliación. No activar cargos comerciales. |
+| Privacidad | Verificar enlace público de eliminación, seguimiento de solicitud y eliminación apropiada de datos privados, conservación justificada de datos compartidos y copias. |
+| Capacidad y restauración | Prueba prolongada con al menos 20 rastreadores sintéticos, medir errores y latencia, restaurar copia en entorno aislado antes de desplegar. |
+| Lanzamiento | Revisar estado Play Console, firma y AAB, condiciones y privacidad; no publicar antes de aceptar hardware y seguridad. |
+
+## Puertas de despliegue
+1. CI Android y backend exitosas en commits relevantes.
+2. Copia verificable y restauración probada en entorno aislado. Revisar migraciones y manifiestos de instalación; no reemplazar datos existentes sin copia.
+3. Confirmar acceso al VPS correcto, identidad de host y autorización. No deshabilitar controles SSH ni abrir puertos por conveniencia.
+4. Aplicar cambios de API y receptor de forma controlada; comprobar salud HTTPS y endpoints autenticados, sin exponer credenciales.
+5. Mantener facturación, email y push desactivados hasta configurar y validar sus propios proveedores.
+6. Si hay problemas, revertir versión de código al paquete anterior verificado y revisar datos/migraciones antes de cualquier restauración de BD. No borrar datos recientes a ciegas.
+
+No marcar como completados casos que dependen de equipos reales, credenciales de proveedor, o aprobación de tiendas.
