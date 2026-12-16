@@ -42,3 +42,5 @@ No marcar como completados casos que dependen de equipos reales, credenciales de
 - Reproducción del historial: comprobar controles Anterior/Siguiente desactivados en sus límites, valor hablado del control de tiempo y ausencia de anuncios automáticos repetidos.
 - Validar actualización de posiciones textuales tras revocar una asignación y rechazo 401/403. No aceptar estos casos hasta prueba física.
 - El AAB firmado anteriormente no contiene los cambios de este candidato; se deberá recompilar, firmar con la clave existente y probar antes de publicar.
+
+Evidencia de compilación del refuerzo Android (commit 471c9cb): prueba local de mapas 9/9; CI #49930111379 (testDebugUnitTest y assembleDebug) exitoso, APK de prueba artefacto 17060455688; AAB sin firma #49930111392, artefacto 17060756554, exitoso; Backend #49930120453 exitoso. El paquete actualizado todavía no se ha firmado ni publicado.
