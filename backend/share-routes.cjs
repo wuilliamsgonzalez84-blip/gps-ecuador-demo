@@ -7,32 +7,49 @@ const id=value=>typeof value==='number'&&Number.isSafeInteger(value)&&value>0;
 const durations=[15,60,240];
 // The token is in the URL fragment only; the browser submits it in the POST body.
 // The page has no analytics, external scripts, images or automatic third-party map requests.
-function sharePage(nonce){
- return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>GPS Ecuador · Ubicación compartida</title>
- <style nonce="${nonce}">body{background:#f3f7f6;color:#153b3a;font:16px system-ui,sans-serif;margin:0;padding:24px}main{max-width:440px;margin:24px auto;background:white;border:1px solid #dbe5e3;border-radius:16px;padding:24px}h1{font-size:24px;margin:0 0 18px}p{line-height:1.5}button,a{display:block;margin-top:12px;padding:12px;border-radius:8px;text-align:center;font:inherit}button{background:#07675f;color:white;border:0;width:100%;cursor:pointer}a{background:#e9f3f1;color:#075e55}a[hidden]{display:none}.muted{color:#526866;font-size:14px}</style></head><body><main><h1>GPS Ecuador</h1><p>Ubicación compartida temporalmente</p><p id="status" role="status" aria-live="polite">Consultando ubicación…</p><p id="point"></p><p id="expiry" class="muted"></p><button id="refresh" type="button">Actualizar</button><a id="map" hidden target="_blank" rel="noopener noreferrer">Abrir coordenadas en mapa externo</a><p class="muted">El mapa externo recibe las coordenadas solo si decides abrirlo. La ubicación es el último reporte disponible, no una garantía de posición actual.</p></main>
+const shareTranslations={
+ 'Ubicación compartida':'Shared location',
+ 'Ubicación compartida temporalmente':'Temporarily shared location',
+ 'Consultando ubicación…':'Loading location…',
+ 'Actualizar':'Refresh',
+ 'Abrir coordenadas en mapa externo':'Open coordinates in external map',
+ 'El mapa externo recibe las coordenadas solo si decides abrirlo. La ubicación es el último reporte disponible, no una garantía de posición actual.':'The external map receives the coordinates only if you choose to open it. This is the last reported location, not a guarantee of the current position.',
+ 'El enlace venció, fue revocado o no es válido.':'This link has expired, been revoked or is invalid.',
+ 'El enlace venció.':'This link has expired.',
+ 'Disponible hasta: ':'Available until: ',
+ 'Todavía no hay una posición registrada.':'No position has been recorded yet.',
+ 'Reporte antiguo · ':'Old report · ',
+ 'Última posición · ':'Last reported location · ',
+ 'No se pudo consultar la ubicación. Intenta actualizar.':'Could not load the location. Try refreshing.',
+ 'Enlace no válido.':'Invalid link.'
+};
+function sharePage(nonce,lang='es'){
+ const t=es=>lang==='en'?shareTranslations[es]||es:es;
+ return `<!doctype html><html lang="${lang==='en'?'en':'es'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>GPS Ecuador · ${t('Ubicación compartida')}</title>
+ <style nonce="${nonce}">body{background:#f3f7f6;color:#153b3a;font:16px system-ui,sans-serif;margin:0;padding:24px}main{max-width:440px;margin:24px auto;background:white;border:1px solid #dbe5e3;border-radius:16px;padding:24px}h1{font-size:24px;margin:0 0 18px}p{line-height:1.5}button,a{display:block;margin-top:12px;padding:12px;border-radius:8px;text-align:center;font:inherit}button{background:#07675f;color:white;border:0;width:100%;cursor:pointer}a{background:#e9f3f1;color:#075e55}a[hidden]{display:none}.muted{color:#526866;font-size:14px}</style></head><body><main><h1>GPS Ecuador</h1><p>${t('Ubicación compartida temporalmente')}</p><p id="status" role="status" aria-live="polite">${t('Consultando ubicación…')}</p><p id="point"></p><p id="expiry" class="muted"></p><button id="refresh" type="button">${t('Actualizar')}</button><a id="map" hidden target="_blank" rel="noopener noreferrer">${t('Abrir coordenadas en mapa externo')}</a><p class="muted">${t('El mapa externo recibe las coordenadas solo si decides abrirlo. La ubicación es el último reporte disponible, no una garantía de posición actual.')}</p></main>
  <script nonce="${nonce}">(()=>{const status=document.getElementById('status'),point=document.getElementById('point'),expiry=document.getElementById('expiry'),map=document.getElementById('map'),button=document.getElementById('refresh');const token=location.hash.slice(1);let busy=false,stopped=false;
  function clear(){point.textContent='';expiry.textContent='';map.hidden=true;map.removeAttribute('href');}
  function end(message){clear();stopped=true;status.textContent=message;button.disabled=true;}
- async function refresh(){if(busy||stopped||document.hidden)return;busy=true;clear();status.textContent='Consultando ubicación…';try{
+ async function refresh(){if(busy||stopped||document.hidden)return;busy=true;clear();status.textContent='${t('Consultando ubicación…')}';try{
  const res=await fetch('/api/customer/share/lookup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token}),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
- if(res.status===404){end('El enlace venció, fue revocado o no es válido.');return;}if(!res.ok)throw Error();
- const data=await res.json(),until=Date.parse(data.expiresAt);if(!Number.isFinite(until)||Date.now()>=until){end('El enlace venció.');return;}
- expiry.textContent='Disponible hasta: '+new Date(until).toLocaleString();
- const p=data.position;if(!p){status.textContent='Todavía no hay una posición registrada.';return;}
+ if(res.status===404){end('${t('El enlace venció, fue revocado o no es válido.')}');return;}if(!res.ok)throw Error();
+ const data=await res.json(),until=Date.parse(data.expiresAt);if(!Number.isFinite(until)||Date.now()>=until){end('${t('El enlace venció.')}');return;}
+ expiry.textContent='${t('Disponible hasta: ')}'+new Date(until).toLocaleString();
+ const p=data.position;if(!p){status.textContent='${t('Todavía no hay una posición registrada.')}';return;}
  const lat=Number(p.latitude),lon=Number(p.longitude),recorded=Date.parse(p.recordedAt);
  if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180||!Number.isFinite(recorded))throw Error();
- status.textContent=(Date.now()-recorded>300000?'Reporte antiguo · ':'Última posición · ')+new Date(recorded).toLocaleString();
+ status.textContent=(Date.now()-recorded>300000?'${t('Reporte antiguo · ')}':'${t('Última posición · ')}')+new Date(recorded).toLocaleString();
  point.textContent=lat.toFixed(5)+', '+lon.toFixed(5);map.href='https://www.openstreetmap.org/?mlat='+lat+'&mlon='+lon+'#map=16/'+lat+'/'+lon;map.hidden=false;
- setTimeout(()=>{if(Date.now()>=until)end('El enlace venció.');},Math.max(0,until-Date.now()));
- }catch(e){clear();status.textContent='No se pudo consultar la ubicación. Intenta actualizar.';}finally{busy=false;}}
- button.addEventListener('click',refresh);if(!/^[a-f0-9]{64}$/.test(token)){end('Enlace no válido.');return;}refresh();setInterval(refresh,30000);document.addEventListener('visibilitychange',()=>{if(document.hidden)clear();else refresh();});})();</script></body></html>`;
+ setTimeout(()=>{if(Date.now()>=until)end('${t('El enlace venció.')}');},Math.max(0,until-Date.now()));
+ }catch(e){clear();status.textContent='${t('No se pudo consultar la ubicación. Intenta actualizar.')}';}finally{busy=false;}}
+ button.addEventListener('click',refresh);if(!/^[a-f0-9]{64}$/.test(token)){end('${t('Enlace no válido.')}');return;}refresh();setInterval(refresh,30000);document.addEventListener('visibilitychange',()=>{if(document.hidden)clear();else refresh();});})();</script></body></html>`;
 }
 function mountPublicShareRoutes(router,db){
  const attempts=new Map();let start=Date.now(),total=0;
  router.get('/share',(req,res)=>{
   const nonce=crypto.randomBytes(18).toString('base64');
   res.set({'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,'Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY'});
-  res.type('html').send(sharePage(nonce));
+  res.vary('Accept-Language').type('html').send(sharePage(nonce,req.acceptsLanguages('es','en')==='en'?'en':'es'));
  });
  router.post('/share/lookup',express.json({limit:'1kb'}),async(req,res)=>{
   const now=Date.now();if(now-start>=60000){start=now;total=0;attempts.clear();}
@@ -84,4 +101,4 @@ function mountPrivateShareRoutes(router,db){
   if(!r.rowCount)return res.status(404).json({error:'Link unavailable'});res.status(204).end();
  }));
 }
-module.exports={mountPublicShareRoutes,mountPrivateShareRoutes};
+module.exports={mountPublicShareRoutes,mountPrivateShareRoutes,sharePage};

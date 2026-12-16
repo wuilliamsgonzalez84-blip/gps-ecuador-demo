@@ -12,8 +12,8 @@ function configuredMailer(env=process.env,fetcher=globalThis.fetch){
   const response=await fetcher('https://api.resend.com/emails',{
    method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),
    headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':idempotencyKey},
-   body:JSON.stringify({from,to:[to],subject:'GPS Ecuador Pro: recuperación de contraseña',
-    text:'Solicitaron recuperar tu contraseña de GPS Ecuador Pro. En la aplicación, abre Activar cuenta o recuperar contraseña e introduce este código de un solo uso:\n\n'+code+'\n\nVence en 30 minutos. Si no lo solicitaste, ignora este mensaje. No compartas el código con nadie.'})
+   body:JSON.stringify({from,to:[to],subject:'GPS Ecuador Pro: recuperación de contraseña / password recovery',
+    text:'Solicitaron recuperar tu contraseña de GPS Ecuador Pro. En la aplicación, abre Activar cuenta o recuperar contraseña e introduce este código de un solo uso:\n\n'+code+'\n\nVence en 30 minutos. Si no lo solicitaste, ignora este mensaje. No compartas el código con nadie.\n\nEnglish: To reset your GPS Ecuador Pro password, open Activate account or recover password in the app and enter the one-time code above. It expires in 30 minutes. If you did not request it, ignore this email. Never share the code.'})
   });
   if(!response.ok)throw Error('Email provider rejected request');
  };
