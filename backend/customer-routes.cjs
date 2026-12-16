@@ -1,13 +1,14 @@
 'use strict';
 const express=require('express');
 const crypto=require('node:crypto');
+const {mountAlertRoutes}=require('./alert-routes.cjs');
 const {promisify}=require('node:util');
 const scrypt=promisify(crypto.scrypt);
-const router=express.Router();
-router.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('X-Content-Type-Options','nosniff');next()});
 const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
 async function verify(password,stored){const [salt,expected]=String(stored).split(':');if(!salt||!expected||!/^[a-f0-9]{128}$/.test(expected))return false;const actual=await scrypt(password,Buffer.from(salt,'hex'),64);return crypto.timingSafeEqual(actual,Buffer.from(expected,'hex'))}
 function createCustomerRoutes(db){
+  const router=express.Router();
+  router.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('X-Content-Type-Options','nosniff');next()});
   router.post('/login',express.json({limit:'4kb'}),async(req,res)=>{
     const {email,password}=req.body||{};
     if(typeof email!=='string'||email.length>254||typeof password!=='string'||password.length>1024)return res.status(400).json({error:'Invalid credentials'});
@@ -29,6 +30,7 @@ function createCustomerRoutes(db){
     }catch(e){console.error('Session lookup error',e.code||e.message);res.status(503).json({error:'Service unavailable'})}
   }
   router.use(auth);
+  mountAlertRoutes(router,db);
   router.get('/me',(req,res)=>res.json({role:req.customerRole}));
   function adminOnly(req,res,next){if(req.customerRole!=='admin')return res.status(403).json({error:'Forbidden'});next()}
   router.get('/admin/summary',adminOnly,async(req,res)=>{

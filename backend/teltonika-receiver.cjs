@@ -2,6 +2,7 @@
 const net=require('node:net');
 const {Pool}=require('pg');
 const {decode,MAX_FIELD}=require('./teltonika-codec.cjs');
+const {evaluateVehicleAlerts}=require('./lib/alert-store.cjs');
 const db=new Pool({host:'/var/run/postgresql',database:'gps_ecuador',user:'gps_receiver',max:4,connectionTimeoutMillis:5000,statement_timeout:5000});
 db.on('error',()=>console.error('Receiver database connection error'));
 let active=0;
@@ -41,7 +42,9 @@ const server=net.createServer(socket=>{
           for(const record of records){
             if(!record.valid)continue;
             const result=await c.query('INSERT INTO teltonika_received(device_id,record_digest) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING device_id',[deviceId,record.digest]);
-            if(result.rowCount)await c.query('INSERT INTO positions(vehicle_id,latitude,longitude,recorded_at,speed_kmh,heading_degrees) VALUES($1,$2,$3,$4,$5,$6)',[d.rows[0].vehicle_id,record.latitude,record.longitude,record.recordedAt,record.speedKmh,record.headingDegrees]);
+            if(result.rowCount){await c.query('INSERT INTO positions(vehicle_id,latitude,longitude,recorded_at,speed_kmh,heading_degrees) VALUES($1,$2,$3,$4,$5,$6)',[d.rows[0].vehicle_id,record.latitude,record.longitude,record.recordedAt,record.speedKmh,record.headingDegrees]);
+              await evaluateVehicleAlerts(c,d.rows[0].vehicle_id,record);
+            }
           }
           await c.query('COMMIT');
         }catch(err){await c.query('ROLLBACK').catch(()=>{});throw err;}finally{c.release();}

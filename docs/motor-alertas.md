@@ -9,9 +9,9 @@ Implementado en `backend/lib/alert-engine.cjs`. Los resultados son eventos candi
 
 Pruebas: `node --test backend/test/alert-engine.test.cjs`.
 
-## Pendiente antes de activar alertas
-1. Persistir preferencias, estado y eventos de forma transaccional y por cliente/vehículo autorizado (con deduplicación y revocación de acceso).
-2. Integrar el motor con el receptor de posiciones; comprobar el efecto de retrasos, desconexiones y muestras de GPS reales.
-3. Crear API y pantallas Android para administrar geocercas y preferencias, consultar eventos y leerlos.
+## Integración en desarrollo
+1. Persistencia, API privada e integración transaccional con receptor incorporadas en la rama de pruebas; consultar alertas-api.md.
+2. Pendiente comprobar retrasos, desconexiones, rendimiento y muestras de GPS reales.
+3. Crear pantallas Android para administrar geocercas y preferencias, consultar eventos y leerlos.
 4. Añadir evaluación periódica de pérdida de señal, notificaciones con consentimiento y horarios de silencio, y pruebas con dos teléfonos. Definir tratamiento de un vehículo que ya excedía el límite al iniciar el monitoreo.
 No instalar este cambio en producción ni afirmar que se envían alertas reales hasta completar esos pasos.

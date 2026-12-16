@@ -17,17 +17,22 @@ SQL
 runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador < "$src/sql/restore-base.sql"
 runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador < "$src/sql/customer-accounts.sql"
 runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador < "$src/sql/position-telemetry.sql"
+runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador < "$src/sql/vehicle-alerts.sql"
 runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador <<'SQL'
 GRANT CONNECT ON DATABASE gps_ecuador TO gps_customer;
 GRANT USAGE ON SCHEMA public TO gps_customer;
 GRANT SELECT ON public.vehicles, public.positions, public.customer_accounts, public.customer_vehicle_access, public.customer_sessions TO gps_customer;
 GRANT INSERT ON public.positions, public.customer_sessions TO gps_customer;
 GRANT UPDATE (revoked_at) ON public.customer_sessions TO gps_customer;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.vehicle_alert_rules TO gps_customer;
+GRANT SELECT ON public.vehicle_alert_events TO gps_customer;
+GRANT UPDATE (read_at) ON public.vehicle_alert_events TO gps_customer;
+GRANT USAGE, SELECT ON SEQUENCE public.vehicle_alert_rules_id_seq TO gps_customer;
 GRANT USAGE, SELECT ON SEQUENCE public.positions_id_seq, public.customer_sessions_id_seq TO gps_customer;
 SQL
 # Install the existing customer API away from any legacy deployment.
 install -d -m 755 /opt/gps-ecuador/customer-api
-install -m 644 "$src/package.json" "$src/customer-server.cjs" "$src/customer-routes.cjs" /opt/gps-ecuador/customer-api/
+install -m 644 "$src/package.json" "$src/customer-server.cjs" "$src/customer-routes.cjs" "$src/alert-routes.cjs" /opt/gps-ecuador/customer-api/
 cd /opt/gps-ecuador/customer-api
 npm install --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error
 node --check customer-server.cjs
