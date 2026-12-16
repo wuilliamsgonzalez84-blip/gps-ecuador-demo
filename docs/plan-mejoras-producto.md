@@ -1,5 +1,5 @@
 # GPS Ecuador | Plan integral de mejoras
-Fecha: 15 de diciembre de 2026. Este documento define el alcance de desarrollo, no declara características nuevas desplegadas. La base comprobada es Android 0.1.2 compilado y firmado, API HTTPS, dos cuentas, panel de consulta administrador, receptor local y una prueba simulada con 20 rastreadores. La prueba real de Teltonika y la publicación siguen pendientes.
+Actualizado: 16 de diciembre de 2026. Este documento define el alcance de desarrollo, no declara características nuevas desplegadas. La base comprobada es Android 0.1.2 compilado y firmado, API HTTPS, dos cuentas, panel de consulta administrador, receptor local y una prueba simulada con 20 rastreadores. La prueba real de Teltonika y la publicación siguen pendientes.
 
 ## Fase 1 - experiencia de rastreo y seguridad
 - Rastreo: mapa con última ubicación autorizada, dirección, velocidad, rumbo, fecha/hora, estado en movimiento/detenido/sin señal, indicador de datos antiguos y actualización adaptativa. Obtener velocidad/rumbo del dispositivo cuando estén disponibles; no inventarlos. Estados configurables y pruebas de pérdida/recuperación de señal. Tratar las ubicaciones como datos privados.
@@ -16,6 +16,25 @@ Fecha: 15 de diciembre de 2026. Este documento define el alcance de desarrollo, 
 - Admin: crear/invitar clientes sin contraseñas compartidas, activar/suspender, registrar IMEI del dispositivo bajo autorización, asignar/revocar vehículo, administrar flotas, auditoría de cambios; únicamente rol admin verificado en servidor. El panel existente es de consulta, no CRUD.
 - Flotas: cliente empresarial con administradores delegados y vehículos asignados, aislamiento por organización, permisos mínimos, usuarios individuales.
 - Planes, mensualidades y facturación: registrar estado del servicio, fecha de renovación y cobro mediante proveedor de pago, sin guardar datos de tarjeta; no cortar el servicio de forma insegura ni habilitar cobros sin aprobación. Revisar obligaciones y condiciones aplicables antes del lanzamiento.
+
+## Fase 4 - mejoras adicionales aprobadas
+- [ ] Detección de encendido y apagado del motor, usando señal de ignición válida del dispositivo. No inferir encendido por movimiento.
+- [ ] Alerta de desconexión o batería baja, cuando la telemetría de alimentación del FMC920 esté disponible; distinguir ausencia de reportes de un corte confirmado.
+- [ ] Detección de movimiento no autorizado: modo vigilancia voluntario, reglas por vehículo, confirmación de eventos y margen frente a error GPS.
+- [ ] Alerta de posible remolque: movimiento mientras el motor está apagado solo cuando ambos datos sean fiables; validar con hardware y evitar falsos positivos.
+- [ ] Compartir ubicación temporal mediante enlace privado con caducidad, revocación, token de alta entropía, alcance limitado a un vehículo y consentimiento explícito. No exponer historial ni enlaces públicos permanentes.
+- [ ] Personalización de iconos de vehículos (auto, camioneta, moto, camión) y nombres visibles solo a usuarios autorizados.
+- [x] Estadísticas del período (24 h, 7 días, 30 días): estimación de distancia, velocidad reportada, tiempo de movimiento y tramos sin datos. Código y CI exitosos; falta prueba en teléfonos y hardware real. Añadir desglose por día/semana/mes de calendario si se necesita.
+ 
+## Estado acumulado de la rama de desarrollo
+- [x] Mapa, filtros de historial/reproducción, velocidad y rumbo, estados por antigüedad de reporte.
+- [x] Geocercas con selector en mapa, alertas de velocidad y ausencia/recuperación de reportes, bandeja privada.
+- [x] Mantenimiento por fecha/odómetro manual, estadísticas por período y PDF con trazado esquemático.
+- [ ] Push y preferencias/silencio; pendiente configuración y entrega real a dos dispositivos.
+- [ ] Recuperación de contraseñas, gestión de clientes/dispositivos, flotas empresariales y mensualidades; pendientes de desarrollo.
+- [ ] Modo claro/oscuro, inglés, navegación y pruebas de accesibilidad; pendientes.
+- [ ] Verificación física e instalación de mejoras en servidor; rama no fusionada ni desplegada.
+CI Backend checks #49772854262 y Compilar GPS Ecuador Android #49772854134 concluyeron correctamente. No equivale a prueba física del dispositivo ni a publicación.
 
 ## Criterios de lanzamiento
 - Teltonika FMC920 LATAM + SIM Hologram probados con equipo real: registrar IMEI de modo privado, activar SIM, configurar APN y transporte seguro, validar recepción, reconexión y posición persistida; no abrir receptor innecesariamente.
