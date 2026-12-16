@@ -1,6 +1,9 @@
 name: GPS Ecuador Play Bundle
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/android-play-bundle.yml']
 jobs:
   bundle:
     runs-on: ubuntu-latest
@@ -15,6 +18,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Prepare Android SDK 36
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
       - name: Check signing secrets
         env:
           GPS_KEYSTORE_BASE64: ${{ secrets.GPS_KEYSTORE_BASE64 }}
@@ -38,6 +44,10 @@ jobs:
         run: gradle --no-daemon bundleRelease
       - name: Verify app ID
         run: grep -F 'applicationId = "ec.gpsecuador.mobile"' android/app/build.gradle.kts
+      - name: Verify signed AAB
+        run: |
+          jarsigner -verify android/app/build/outputs/bundle/release/*.aab
+          grep -F 'https://api.gpsecuadorpro.com' android/app/src/main/java/ec/gpsecuador/mobile/MainActivity.kt
       - name: Save signed AAB
         uses: actions/upload-artifact@v4
         with:
