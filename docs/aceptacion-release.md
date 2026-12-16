@@ -44,3 +44,8 @@ No marcar como completados casos que dependen de equipos reales, credenciales de
 - El AAB firmado anteriormente no contiene los cambios de este candidato; se deberá recompilar, firmar con la clave existente y probar antes de publicar.
 
 Evidencia de compilación del refuerzo Android (commit 471c9cb): prueba local de mapas 9/9; CI #49930111379 (testDebugUnitTest y assembleDebug) exitoso, APK de prueba artefacto 17060455688; AAB sin firma #49930111392, artefacto 17060756554, exitoso; Backend #49930120453 exitoso. El paquete actualizado todavía no se ha firmado ni publicado.
+
+## Identidad visual 0.2.1
+- Instalar el candidato en dos Android de prueba (no desinstalar la versión de clientes sin respaldo/consentimiento): comprobar que aparece el marcador GPS con automóvil, no el icono Android genérico, también en arranque, lista de apps, icono redondo y modo temático si se activa.
+- Validar tarjetas, campos, botones, mapa y navegación con temas claro/oscuro, idiomas ES/EN, texto ampliado y TalkBack. Confirmar que las acciones presentes en 0.2.0 siguen disponibles, los estados no dependen únicamente del color y las teselas y colores semánticos del mapa no cambian.
+- Probar notificaciones del GPS y alertas con su marca monocromática; Google Play requiere carga separada de la imagen de ficha 512 × 512 y verificación de firma/código. Sin publicación automática.

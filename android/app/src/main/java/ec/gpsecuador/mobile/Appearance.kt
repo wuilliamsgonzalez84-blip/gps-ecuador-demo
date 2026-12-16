@@ -17,7 +17,7 @@ object Appearance {
         else -> (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     }
     fun apply(activity: Activity) {
-        activity.setTheme(if(dark(activity)) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar)
+        activity.setTheme(if(dark(activity)) R.style.Theme_GpsEcuador_Dark else R.style.Theme_GpsEcuador_Light)
     }
     fun choose(activity: Activity) {
         val labels = arrayOf(tr("Según el sistema"), tr("Claro"), tr("Oscuro"))
@@ -30,16 +30,25 @@ object Appearance {
                     .setPositiveButton(tr("Aceptar"),null).show()
             }.setNegativeButton(tr("Cancelar"),null).show()
     }
-    // Keep map tiles in their original colors, including the provider attribution and route overlays.
-    fun mapStyle(context: Context): String = if(!dark(context)) "" else """
-        html,body{background:#142322;color:#e7f2ef}
-        .notice,#replay,.note{background:#1e3633;color:#e7f2ef}
-        #replay button{background:#263e3a;color:#e7f2ef;border-color:#63aba0}
-        #replay input{accent-color:#63c2b2}
-        .leaflet-container{background:#263936}
-        .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#203633;color:#e7f2ef}
-        .leaflet-control-zoom a{background:#203633;color:#e7f2ef}
-        .leaflet-control-zoom a:hover{background:#314c48;color:#fff}
-        .leaflet-container a.leaflet-popup-close-button{color:#e7f2ef}
+    // Keep actual map tiles, attribution and telemetry status colors unchanged.
+    fun mapStyle(context: Context): String = if(!dark(context)) """
+        html,body{background:#f1f6fc;color:#102847}
+        .notice,.note{background:#e5f1ff;color:#102847}
+        #replay{background:#fff;color:#102847}
+        #replay button{background:#e5f1ff;color:#102847;border-color:#1257bd;border-radius:9px}
+        #play{background:#ffd43c!important;color:#081b39!important;border-color:#ffd43c!important}
+        #replay input{accent-color:#1257bd}
+        .leaflet-container{background:#e5f1ff}
+    """.trimIndent() else """
+        html,body{background:#081628;color:#f2f7ff}
+        .notice,#replay,.note{background:#122b48;color:#f2f7ff}
+        #replay button{background:#203f68;color:#f2f7ff;border-color:#39d6f4;border-radius:9px}
+        #play{background:#ffd43c!important;color:#081b39!important;border-color:#ffd43c!important}
+        #replay input{accent-color:#39d6f4}
+        .leaflet-container{background:#122b48}
+        .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#122b48;color:#f2f7ff}
+        .leaflet-control-zoom a{background:#203f68;color:#f2f7ff}
+        .leaflet-control-zoom a:hover{background:#315578;color:#fff}
+        .leaflet-container a.leaflet-popup-close-button{color:#f2f7ff}
     """.trimIndent()
 }

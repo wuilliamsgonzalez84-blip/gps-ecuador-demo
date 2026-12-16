@@ -74,7 +74,7 @@ class LocationService : Service() {
         return Notification.Builder(this, CHANNEL)
             .setContentTitle(tr("GPS Ecuador · ubicación activa"))
             .setContentText(message)
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setSmallIcon(R.drawable.gps_notification)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .addAction(Notification.Action.Builder(null, tr("Detener GPS"), stop).build())
             .setOngoing(true)
@@ -174,4 +174,3 @@ class LocationService : Service() {
         const val EXTRA_VEHICLE_ID = "remote_vehicle_id"
     }
 }
-

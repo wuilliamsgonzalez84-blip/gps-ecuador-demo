@@ -93,21 +93,23 @@ class VehicleMapActivity : Activity() {
         if (markers.length() == 0) { finish(); return }
 
         latestMarkers = markers
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; protectSystemBars() }
-        val controlsPane = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BrandUi.navy(this@VehicleMapActivity)); protectSystemBars() }
+        val controlsPane = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(BrandUi.page(this@VehicleMapActivity))
+            val pad = BrandUi.dp(this@VehicleMapActivity, 10)
+            setPadding(pad, pad, pad, pad)
+        }
         // Keep the map usable and let controls scroll independently at large font sizes.
         val controlsScroll = ScrollView(this).apply { isFillViewport = true; addView(controlsPane) }
         root.addView(controlsScroll, LinearLayout.LayoutParams(-1, 0, 2f))
-        controlsPane.addView(TextView(this).apply {
-            text = tr("GPS Ecuador · Mapa de vehículos")
-            textSize = 18f
-            markHeading()
-            setPadding(18, 22, 18, 14)
-        })
+        controlsPane.addView(BrandUi.header(this, "GPS Ecuador", bi("Mapa de vehículos", "Vehicle map"), compact = true))
         val status = TextView(this).apply { text = tr("Posiciones del último reporte · Actualización manual"); setPadding(18, 8, 18, 8); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         val vehicleSummary = TextView(this).apply { text = tr("Estado de los vehículos: consulta pendiente"); setPadding(18, 4, 18, 8) }
         controlsPane.addView(status)
+        BrandUi.status(status)
         controlsPane.addView(vehicleSummary)
+        BrandUi.status(vehicleSummary)
         val vehicleDetails = TextView(this).apply {
             visibility = View.GONE
             setPadding(18, 8, 18, 12)
@@ -165,13 +167,13 @@ class VehicleMapActivity : Activity() {
             .associate { it.optInt("id") to it.optString("name", tr("Vehículo")) }
         updateVehicles(initialVehicles)
         controls.addView(vehiclePicker)
-        val refresh = Button(this).apply { text = tr("Actualizar") }
+        val refresh = Button(this).apply { text = tr("Actualizar"); tag = BrandUi.Action.BLUE }
         controls.addView(refresh)
         controlsPane.addView(controls)
         val historyControls = LinearLayout(this).apply { orientation = if (stackControls) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL }
         range.layoutParams = if (stackControls) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, -2, 1f)
         historyControls.addView(range)
-        val historyButton = Button(this).apply { text = tr("Ver historial") }
+        val historyButton = Button(this).apply { text = tr("Ver historial"); tag = BrandUi.Action.PRIMARY }
         historyControls.addView(historyButton)
         controlsPane.addView(historyControls)
         val serverUrl = intent.getStringExtra("serverUrl")
@@ -309,6 +311,7 @@ class VehicleMapActivity : Activity() {
         }
         map = web
         root.addView(web, LinearLayout.LayoutParams(-1, 0, 3f))
+        BrandUi.decorate(controlsPane)
         setContentView(root)
 
         // Private marker data is passed only after loading the static map document;

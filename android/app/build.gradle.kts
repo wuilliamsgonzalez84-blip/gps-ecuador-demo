@@ -9,8 +9,8 @@ android {
         applicationId = "ec.gpsecuador.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.2.0"
+        versionCode = 5
+        versionName = "0.2.1"
         val firebaseValues = mapOf("google_app_id" to "GPS_FIREBASE_APP_ID", "gcm_defaultSenderId" to "GPS_FIREBASE_SENDER_ID", "google_api_key" to "GPS_FIREBASE_API_KEY", "project_id" to "GPS_FIREBASE_PROJECT_ID")
         if (firebaseValues.values.all { !System.getenv(it).isNullOrBlank() }) {
             firebaseValues.forEach { (resource, variable) -> resValue("string", resource, System.getenv(variable)) }

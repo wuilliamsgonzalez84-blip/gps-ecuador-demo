@@ -34,7 +34,7 @@ object PushAlerts {
         if(!manager(context).areNotificationsEnabled())return
         channel(context)
         val intent=PendingIntent.getActivity(context,701,Intent(context,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val notification=Notification.Builder(context,CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
+        val notification=Notification.Builder(context,CHANNEL).setSmallIcon(R.drawable.gps_notification)
             .setContentTitle("GPS Ecuador Pro").setContentText(tr("Tienes una nueva alerta. Abre la aplicación para consultarla."))
             .setContentIntent(intent).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build()
         manager(context).notify(701,notification)

@@ -27,8 +27,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Pruebas de historial y geocercas
-        run: node --test android/tests/map-replay.test.cjs android/tests/map-center.test.cjs
+      - name: Pruebas de mapa, geocercas e identidad visual
+        run: node --test android/tests/*.cjs
       - name: Compilar APK de prueba
         env:
           GPS_FIREBASE_APP_ID: ${{ vars.GPS_FIREBASE_APP_ID }}
