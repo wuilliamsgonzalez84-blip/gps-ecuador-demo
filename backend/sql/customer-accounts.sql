@@ -4,8 +4,10 @@ CREATE TABLE IF NOT EXISTS customer_accounts (
  email TEXT NOT NULL UNIQUE,
  password_hash TEXT NOT NULL,
  active BOOLEAN NOT NULL DEFAULT true,
+ role TEXT NOT NULL DEFAULT 'customer' CHECK (role IN ('customer','admin')),
  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE customer_accounts ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'customer' CHECK (role IN ('customer','admin'));
 CREATE TABLE IF NOT EXISTS customer_vehicle_access (
  customer_id BIGINT NOT NULL REFERENCES customer_accounts(id) ON DELETE CASCADE,
  vehicle_id BIGINT NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
