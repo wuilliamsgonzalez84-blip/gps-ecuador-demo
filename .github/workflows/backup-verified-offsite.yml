@@ -1,0 +1,81 @@
+name: GPS Ecuador - respaldo cifrado y prueba de restauracion
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/backup-verified-offsite.yml']
+permissions:
+  contents: read
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Crear respaldo y restaurarlo en base aislada
+        env:
+          SSH_KEY: ${{ secrets.GPS_VULTR_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          export KEY_PATH="$key"
+          python3 - <<'PY'
+          import os, re, base64
+          from pathlib import Path
+          raw = os.environ["SSH_KEY"].strip().lstrip("\ufeff")
+          raw = raw.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\r", "")
+          if not raw: raise SystemExit("Falta el secreto SSH existente")
+          if raw[:1] in ("'", '"') and raw[-1:] == raw[:1]:
+              raw = raw[1:-1].strip()
+          if "-----BEGIN " not in raw:
+              raw = base64.b64decode(re.sub(r"\s+", "", raw), validate=True).decode("ascii")
+          m = re.fullmatch(r"\s*-----BEGIN (OPENSSH PRIVATE KEY|RSA PRIVATE KEY|EC PRIVATE KEY|PRIVATE KEY)-----\s*(.*?)\s*-----END \1-----\s*", raw, re.S)
+          if not m: raise SystemExit("Formato de clave no admitido")
+          kind, body = m.groups()
+          body = re.sub(r"\s+", "", body)
+          base64.b64decode(body, validate=True)
+          Path(os.environ["KEY_PATH"]).write_text("-----BEGIN "+kind+"-----\n"+"\n".join(body[i:i+64] for i in range(0,len(body),64))+"\n-----END "+kind+"-----\n")
+          PY
+          ssh-keygen -y -P '' -f "$key" >/dev/null
+          hostfile=$(mktemp)
+          trap 'rm -f "$key" "$hostfile"' EXIT
+          ssh-keyscan -T 10 -t ed25519 64.176.222.144 2>/dev/null > "$hostfile"
+          test -s "$hostfile"
+          actual=$(ssh-keygen -lf "$hostfile" -E sha256 | awk '{print $2}')
+          test "$actual" = 'SHA256:WUWpEGhaFCAhwUPo70AUTMGx3QpcYWvWxAiuf7C+17I' || { echo 'Huella no coincide; acceso cancelado'; exit 1; }
+          ssh -i "$key" -o UserKnownHostsFile="$hostfile" -o StrictHostKeyChecking=yes -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=12 root@64.176.222.144 'bash -se' <<'REMOTE'
+          set -euo pipefail
+          systemctl start gps-ecuador-backup.service
+          latest=$(find /var/backups/gps-ecuador -maxdepth 1 -type f -name 'gps_ecuador-*.dump' -printf '%T@ %p\n' | sort -nr | head -1 | cut -d' ' -f2-)
+          test -n "$latest"
+          pg_restore --list "$latest" >/dev/null
+          tmpdb="gps_restorecheck_$(date +%s)_$$"
+          runuser -u postgres -- createdb --template=template0 "$tmpdb"
+          trap 'runuser -u postgres -- dropdb --if-exists "$tmpdb"' EXIT
+          pg_restore --no-owner --no-privileges --exit-on-error --file=- "$latest" | runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d "$tmpdb" >/dev/null
+          runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d "$tmpdb" -At <<'SQL'
+          SELECT 'RESTORED_ACCOUNTS='||count(*) FROM customer_accounts;
+          SELECT 'RESTORED_ADMINS='||count(*) FROM customer_accounts WHERE role='admin';
+          SELECT 'RESTORED_VEHICLES='||count(*) FROM vehicles;
+          SELECT 'RESTORED_POSITIONS='||count(*) FROM positions;
+          SQL
+          echo BACKUP_RESTORE_TEST_OK
+          stat -c 'BACKUP_BYTES=%s' "$latest"
+          REMOTE
+          printf '%s' 'MIIEMTCCApmgAwIBAgIUbDWUSrwhEgyjL9gl+DmwOSGsrEcwDQYJKoZIhvcNAQELBQAwKDEmMCQGA1UEAwwdR1BTIEVjdWFkb3IgZXhwb3J0IGVuY3J5cHRpb24wHhcNMjYxMjE2MDExNDA2WhcNMzYxMjEzMDExNDA2WjAoMSYwJAYDVQQDDB1HUFMgRWN1YWRvciBleHBvcnQgZW5jcnlwdGlvbjCCAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAMio6iMliHplH5sqkypmQUHu2zzjevToGPAdp853g58ummhamuCqq9URjEoBpEsbf0Ie8i0sbXsJTA7kJDPqe07t2ZEyzYqGLsN8zw9aFyXdXUosLd/jlES9B1fwOQLYxij6lzx6QHqQkg7rZFfE3p5M8HcCtHfPtap3zWKtgltF46O5znzV8Qn/dNb74SNXT415GgsldD++qW0f1C3oghqb4P8l71e7n8iaqK/HEfcko69gK3QGk/XmW47uzYCEbGxh9dlLGZNI9rRZm5aECLN33OYVXOjdRpNbeUyvNw/69sDWytSzfRi56ohbKmlCNLjhlKvPrnH/EgAOF2wQ+eiAAq/y5xU/BLlcBhwaXEx1RWuQGhGfVMplgPLtcQlLQLQR1tkChMWSD38zIxNjU18iLqthJUNyRqeDuR21oaiXjt6DKgZ590CW529pA2UE3bOMlc3CNXOUeeAS6iC9E7wY6Bu7aILXO6FmyYxh/zyHdltgkRBmVlF2IGy7V4CoywIDAQABo1MwUTAdBgNVHQ4EFgQUHRzdiAZGGqlnLlPS71YvzHX2X4cwHwYDVR0jBBgwFoAUHRzdiAZGGqlnLlPS71YvzHX2X4cwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEAvDgH/bJp3vLPPCmjZcBdNw7seNyzH/PbJ55LKtj29icE96zRzEg3SYfOLGT/GLNuACUvZw/QeKS6g+dlqTaagT7lUY+b94DqA/OFjMiRmRN7YuVqA9T3CFhvClvR13+4swt0BzqfA+0WffPJOzJuG9/7CW2LOQnBcGu6CXgpBwkYodTx/cHjaUXo3eL6HqOHlMceiwIA/ZBiuAnxzRVMKxyqT5Fg39aiNDg9IxVoUvLvNgYtKgIutyH17jjRT8kiSwIqnvwWugt8n+uJ6CIEWZGCzBelvUjBQBhflz9kv9zirxcukSTQwfk2Liw8u8BiVSz1Dwi+hZMI4JYCgCIP3f67Yw2vZZZTzA5whcqS5hkxbC1ktBLuQRxo/XAY80AyKIEFXn2uE0VU7TxxTTCtlr96XTEDYKeZtLsXCZRNzGyBB7NcoRDB7JYjEjr8BRBQZBQeEKXip1gmOIO8Wb5tFLVgZh3QLPhnZJhLqOUiaWHEB+aXWo1w1a4K/tuQ6dLY' | base64 -d | openssl x509 -inform DER -out "$RUNNER_TEMP/gps-backup-cert.pem"
+          ssh -i "$key" -o UserKnownHostsFile="$hostfile" -o StrictHostKeyChecking=yes -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=12 root@64.176.222.144 'set -eu; f=$(find /var/backups/gps-ecuador -maxdepth 1 -type f -name "gps_ecuador-*.dump" -printf "%T@ %p\n" | sort -nr | head -1 | cut -d" " -f2-); test -n "$f"; cat "$f"' | openssl cms -encrypt -binary -aes-256-gcm -outform DER -out GPS_Ecuador_respaldo_cifrado.cms "$RUNNER_TEMP/gps-backup-cert.pem"
+          sha256sum GPS_Ecuador_respaldo_cifrado.cms
+          echo 'ENCRYPTED_BACKUP_BEGIN'
+          base64 -w 120 GPS_Ecuador_respaldo_cifrado.cms
+          echo 'ENCRYPTED_BACKUP_END'
+      - name: Guardar solo el respaldo cifrado
+        uses: actions/upload-artifact@v4
+        with:
+          name: GPS-Ecuador-respaldo-cifrado
+          path: GPS_Ecuador_respaldo_cifrado.cms
+          if-no-files-found: error
+          retention-days: 30
