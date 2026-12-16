@@ -1,6 +1,6 @@
 # Aceptación de GPS Ecuador Pro — paso a producción
 
-**Estado:** rama de desarrollo, sin despliegue de las mejoras. Registrar evidencia, fecha, build y resultado por caso. No usar datos de clientes ni tarjetas reales.
+**Estado:** API y receptor desplegados y comprobados en VPS; AAB 0.2.0 firmado, no publicado. La aceptación física sigue pendiente. Registrar evidencia, fecha, build y resultado por caso. No usar datos de clientes ni tarjetas reales.
 
 | Caso | Comprobación requerida |
 | --- | --- |
@@ -27,3 +27,10 @@
 6. Si hay problemas, revertir versión de código al paquete anterior verificado y revisar datos/migraciones antes de cualquier restauración de BD. No borrar datos recientes a ciegas.
 
 No marcar como completados casos que dependen de equipos reales, credenciales de proveedor, o aprobación de tiendas.
+
+## Evidencia 16 de diciembre de 2026
+- VPS preflight #49786034286; copia cifrada y restauración real en base aislada #49786121892, dos cuentas y dos vehículos, cero posiciones.
+- API desplegada #49786206775: HTTPS status ok, acceso anónimo 401; datos conservados.
+- Receptor actualizado #49786330741: posición y telemetría sintética persistidas una vez; fixture retirado.
+- Capacidad #49786473268: 20 rastreadores simulados concurrentes, 20 posiciones únicas; fixtures retirados.
+- AAB firmado #49786034288: firma verificada, mismo secreto de subida existente. Comparar certificado y código con Play Console antes de subir. La prueba FMC920 física aún no se ha realizado.

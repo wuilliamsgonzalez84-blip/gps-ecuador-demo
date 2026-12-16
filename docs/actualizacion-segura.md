@@ -12,3 +12,6 @@ La actualización de API prepara una copia local, instala dependencias desde pac
 Antes de ejecutar: comprobar CI, identidad SSH conocida, espacio disponible, disponibilidad de API y copia externa; aprobar una ventana de mantenimiento. Después: verificar API HTTPS, autenticación con dos cuentas de prueba y consultas al receptor. No activar cobros reales ni cambiar configuración Firebase/correo automáticamente.
 
 El flujo manual de actualización ofrece dos modos: `verify` (predeterminado, inspección de disponibilidad, base local y espacio sin cambios) y `deploy` (aplica la actualización). Usar primero `verify` desde la rama que contiene estas protecciones; no ejecutar una revisión antigua del instalador.
+
+## Ejecución real del 16 de diciembre de 2026
+Preflight #49786034286, respaldo cifrado y restauración #49786121892, API #49786206775 y receptor #49786330741 exitosos. El receptor también conservó su unidad y realizó copia verificada del código; posición sintética y prueba concurrente de 20 dispositivos #49786473268 aprobadas. Las pruebas eliminaron únicamente sus propios registros sintéticos. Los flujos extraordinarios de una ejecución quedaron retirados; el modo manual de API vuelve a verificar por defecto.

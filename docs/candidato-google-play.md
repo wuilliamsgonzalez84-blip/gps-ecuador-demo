@@ -12,4 +12,6 @@ Tras compilar: probar primero el APK en teléfonos físicos y el AAB en prueba i
 - Android debug #49785407079: exitoso; artefacto GPS-Ecuador-Android-debug.
 - AAB sin firma #49785407430: exitoso; artefacto GPS-Ecuador-AAB-unsigned. No apto para subir sin firma.
 - Backend #49785407100: exitoso, incluyendo restauración de BD sintética.
-- La firma con la clave existente, pruebas físicas y despliegue real siguen pendientes.
+- La firma con clave existente se completó en el flujo GPS Ecuador Play Bundle #49786034288; API y receptor instalados. Faltan pruebas físicas, cotejo con Play Console y publicación.
+
+AAB firmado: artefacto GPS-Ecuador-Play-signed-AAB (run 49786034288, id 16993617047). Se reutilizó el secreto GPS_KEYSTORE_BASE64 y la contraseña de subida existentes; firma criptográfica verificada. No se ha enviado a Google Play.
