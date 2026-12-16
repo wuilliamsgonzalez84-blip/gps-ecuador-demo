@@ -10,3 +10,5 @@ La actualización de API prepara una copia local, instala dependencias desde pac
 - La prueba CI usa una BD sintética, exporta y restaura en otra BD de prueba y comprueba contenidos y permisos. Nunca apunta al servidor real.
 
 Antes de ejecutar: comprobar CI, identidad SSH conocida, espacio disponible, disponibilidad de API y copia externa; aprobar una ventana de mantenimiento. Después: verificar API HTTPS, autenticación con dos cuentas de prueba y consultas al receptor. No activar cobros reales ni cambiar configuración Firebase/correo automáticamente.
+
+El flujo manual de actualización ofrece dos modos: `verify` (predeterminado, inspección de disponibilidad, base local y espacio sin cambios) y `deploy` (aplica la actualización). Usar primero `verify` desde la rama que contiene estas protecciones; no ejecutar una revisión antigua del instalador.
