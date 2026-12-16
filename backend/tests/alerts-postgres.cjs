@@ -40,6 +40,7 @@ async function main(){
    GRANT INSERT(vehicle_id,imei,active) ON devices TO gps_customer;
    GRANT UPDATE(active,last_fresh_fix_at,last_fresh_report_at,last_fresh_vehicle_id) ON devices TO gps_customer;
    GRANT SELECT,INSERT,DELETE ON customer_fleets,fleet_vehicles TO gps_customer;
+   GRANT SELECT,INSERT,UPDATE,DELETE ON public.fleet_members TO gps_customer;
    GRANT SELECT,INSERT,UPDATE ON customer_service_plans TO gps_customer;
    GRANT USAGE,SELECT ON SEQUENCE customer_accounts_id_seq,customer_sessions_id_seq,vehicles_id_seq,devices_id_seq,admin_audit_id_seq,customer_fleets_id_seq TO gps_customer;
    GRANT SELECT,INSERT,UPDATE,DELETE ON vehicle_maintenance TO gps_customer;
@@ -250,6 +251,22 @@ async function main(){
  const fleet=await request('/admin/customers/'+cid+'/fleets',2,'POST',{name:'Flota ficticia'});assert.equal(fleet.status,201);
  assert.equal((await request('/admin/customers/'+cid+'/fleets/'+fleet.body.fleetId+'/vehicles/'+vid,2,'PUT')).status,200);
  assert.deepEqual((await request('/fleets',3)).body.fleets[0].vehicleIds,[vid]);
+ const fleetPath='/fleet-access/'+fleet.body.fleetId;
+ assert.equal((await request(fleetPath+'/positions',1)).status,404);
+ assert.equal((await request(fleetPath+'/members',0,'PUT',{email:'two@example.test',role:'viewer',consent:true})).status,404);
+ assert.equal((await request(fleetPath+'/members',3,'PUT',{email:'one@example.test',role:'manager',consent:true})).status,204);
+ assert.equal((await request('/fleet-access',0)).body.fleets[0].role,'manager');
+ assert.equal((await request(fleetPath+'/positions',0)).body.vehicles[0].id,vid);
+ assert.equal((await request('/vehicles',0)).body.vehicles.some(v=>v.id===vid),false);
+ assert.equal((await request(fleetPath+'/members',0,'PUT',{email:'two@example.test',role:'manager',consent:true})).status,403);
+ assert.equal((await request(fleetPath+'/members',0,'PUT',{email:'two@example.test',role:'viewer',consent:true})).status,204);
+ assert.equal((await request(fleetPath+'/positions',1)).body.vehicles[0].id,vid);
+ assert.equal((await request(fleetPath+'/members',1)).status,404);
+ assert.equal((await request(fleetPath+'/members/'+accounts[1].id,0,'DELETE')).status,204);
+ assert.equal((await request(fleetPath+'/positions',1)).status,404);
+ assert.equal((await request(fleetPath+'/members/'+accounts[0].id,3,'DELETE')).status,204);
+ assert.equal((await request(fleetPath+'/positions',0)).status,404);
+
  assert.deepEqual((await request('/fleets',1)).body.fleets,[]);
  assert.equal((await request('/admin/customers/'+cid+'/service-plan',2,'PUT',{name:'Base',status:'pending',monthlyCents:1500,renewalDate:'2027-01-01'})).status,200);
  assert.equal((await request('/service-plan',3)).body.plan.monthlyCents,1500);

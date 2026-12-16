@@ -54,6 +54,12 @@ class CustomerApi(private val baseUrl: String) {
         request("/api/customer/phone-position", "POST", JSONObject().put("vehicleId", vehicleId).put("latitude", latitude).put("longitude", longitude).put("recordedAt", recordedAt), token)
     fun history(token: String, vehicleId: Int, from: String, to: String): JSONObject =
         request("/api/customer/history?vehicleId=$vehicleId&from=${URLEncoder.encode(from, "UTF-8")}&to=${URLEncoder.encode(to, "UTF-8")}", token = token)
+    fun delegatedFleets(token: String): JSONObject = request("/api/customer/fleet-access", token=token)
+    fun fleetPositions(token: String, id: Long): JSONObject = request("/api/customer/fleet-access/$id/positions", token=token)
+    fun fleetMembers(token: String, id: Long): JSONObject = request("/api/customer/fleet-access/$id/members", token=token)
+    fun grantFleetMember(token: String,id: Long,email: String,role: String): JSONObject =
+        request("/api/customer/fleet-access/$id/members","PUT",JSONObject().put("email",email).put("role",role).put("consent",true),token)
+    fun revokeFleetMember(token: String,id: Long,member: Long) {request("/api/customer/fleet-access/$id/members/$member","DELETE",token=token)}
     fun pushSettings(token: String): JSONObject = request("/api/customer/push-settings", token=token)
     fun registerPush(token: String, fid: String, binding: String): JSONObject =
         request("/api/customer/push-settings","PUT",JSONObject().put("fid",fid).put("binding",binding).put("consent",true),token)

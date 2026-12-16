@@ -328,6 +328,15 @@ class MainActivity : Activity() {
             }
         })
         layout.addView(Button(this).apply {
+            text = "Flotas y usuarios autorizados"
+            setOnClickListener {
+                val token=customerToken
+                if(token==null){customerStatus.text="Inicia sesión primero";return@setOnClickListener}
+                val url=serverUrl.text.toString().trim()
+                FleetPanel(this@MainActivity,CustomerApi(url),token){customerToken==token && serverUrl.text.toString().trim()==url}.open()
+            }
+        })
+        layout.addView(Button(this).apply {
             text = "Notificaciones de alertas"
             setOnClickListener {
                 val token=customerToken

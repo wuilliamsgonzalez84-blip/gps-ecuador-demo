@@ -53,4 +53,14 @@ CREATE TABLE IF NOT EXISTS push_deliveries (
  result TEXT NOT NULL DEFAULT 'claimed' CHECK(result IN ('claimed','sent','failed')),
  PRIMARY KEY(registration_id,event_id)
 );
+CREATE TABLE IF NOT EXISTS fleet_members (
+ fleet_id BIGINT NOT NULL,
+ owner_id BIGINT NOT NULL,
+ member_id BIGINT NOT NULL REFERENCES customer_accounts(id) ON DELETE CASCADE,
+ role TEXT NOT NULL CHECK(role IN ('viewer','manager')),
+ PRIMARY KEY(fleet_id,member_id),
+ CHECK(owner_id<>member_id),
+ FOREIGN KEY(fleet_id,owner_id) REFERENCES customer_fleets(id,customer_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS fleet_members_member_idx ON fleet_members(member_id);
 COMMIT;

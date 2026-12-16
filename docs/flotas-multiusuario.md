@@ -1,0 +1,5 @@
+# Flotas multiusuario
+- El propietario de una flota ya creada puede autorizar una cuenta cliente activa existente como gestor u observador y retirar el permiso. Los gestores pueden autorizar/retirar observadores solamente; no nombran gestores ni modifican la propiedad. Observadores solo consultan últimas posiciones.
+- La API verifica pertenencia a la flota y propietario activo; los vehículos se limitan a los asignados a la flota por el administrador existente. No crea asignaciones directas ni permisos globales; no expone alias privados del propietario, datos de pago, alertas, IMEI, historial ni otras flotas. Revocar membresía o suspender cuenta elimina el acceso; una ubicación ya vista no se puede retirar del teléfono.
+- Android: Flotas y usuarios autorizados, lista de permisos, miembros y consulta de últimas posiciones; mapa de snapshot, sin historial ni refresco automático delegado por ahora. Volver a consultar para actualizar.
+- Pruebas de aislamiento, gestión limitada y revocación. Probar con cuentas y teléfonos distintos. No se permite autogenerar cuentas, cambios de propiedad ni gestión de vehículos fuera de asignación. 

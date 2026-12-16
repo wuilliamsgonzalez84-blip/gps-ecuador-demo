@@ -30,10 +30,11 @@ Actualizado: 16 de diciembre de 2026. Este documento define el alcance de desarr
 - [x] Mapa, filtros de historial/reproducción, velocidad y rumbo, estados por antigüedad de reporte.
 - [x] Geocercas con selector en mapa, alertas de velocidad y ausencia/recuperación de reportes, bandeja privada.
 - [x] Mantenimiento por fecha/odómetro manual, estadísticas por período y PDF con trazado esquemático.
-- [ ] Push y preferencias/silencio: registro FID con consentimiento y sesión vigente, aviso genérico sin ubicación, revocación, silencio 1/8/24h y despacho FCM HTTP v1 implementados. CI y configuración de Firebase, prueba de notificaciones en segundo plano en dos teléfonos pendientes.
+- [ ] Push y preferencias/silencio: registro FID con consentimiento y sesión vigente, aviso genérico sin ubicación, revocación, silencio 1/8/24h y despacho FCM HTTP v1 implementados. Backend #49776897158 exitoso; compilación Android inicialmente falló por AndroidX, corregida y pendiente revalidación. Configuración Firebase y entrega a dos teléfonos pendientes.
 - [x] Gestión comercial inicial: clientes, códigos de recuperación de un uso, asignación de vehículos, registro GPS, flotas agrupadas por cuenta, auditoría y planes/mensualidades manuales. Backend y compilación Android exitosos.
 - [ ] Recuperación de contraseña por correo: código de un solo uso, respuesta uniforme, límites de envío y transporte transaccional opcional implementados. Backend #49776421042 y Android #49776421726 exitosos; dominio remitente verificado, clave de proveedor y entrega real pendientes. Activación manual sigue disponible.
-- [ ] Organizaciones multiusuario con permisos delegados y proveedor de cobro real.
+- [ ] Flotas multiusuario: propietario, gestor y observador con permisos limitados a la flota, últimas posiciones, administración de observadores y revocación incorporadas. CI y revisión física pendientes; historial y reglas delegadas no habilitados.
+- [ ] Proveedor de cobro real.
 - [ ] Apariencia claro/oscuro/sistema implementada para pantallas nativas y controles del mapa; las teselas conservan colores originales. Preferencia local aplicada en próxima apertura, sin cerrar sesión. CI Android #49775914935 exitoso; pendiente revisión visual en Android físico.
 - [ ] Inglés, navegación y pruebas de accesibilidad; pendientes.
 - [ ] Verificación física e instalación de mejoras en servidor; rama no fusionada ni desplegada.
