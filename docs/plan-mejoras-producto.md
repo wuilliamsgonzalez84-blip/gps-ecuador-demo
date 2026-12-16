@@ -23,7 +23,7 @@ Actualizado: 16 de diciembre de 2026. Este documento define el alcance de desarr
 - [ ] Vigilancia de movimiento: regla opt-in por vehículo, confirmación con dos muestras del sensor. CI exitoso; falta validar falsos positivos con hardware.
 - [ ] Posible remolque: regla opt-in con ignición desactivada y movimiento confirmado. CI exitoso; falta validar señales/falsos positivos con hardware. No confirma robo ni remolque.
 - [ ] Compartir ubicación temporal mediante enlace privado con caducidad, revocación, token de alta entropía, alcance limitado a un vehículo y consentimiento explícito. No exponer historial ni enlaces públicos permanentes.
-- [ ] Personalización de iconos de vehículos (auto, camioneta, moto, camión) y nombres visibles solo a usuarios autorizados.
+- [ ] Personalización de iconos (auto, camioneta, moto, camión) y nombre privado por asignación de cuenta: código implementado, CI y revisión visual en teléfono pendientes.
 - [x] Estadísticas del período (24 h, 7 días, 30 días): estimación de distancia, velocidad reportada, tiempo de movimiento y tramos sin datos. Código y CI exitosos; falta prueba en teléfonos y hardware real. Añadir desglose por día/semana/mes de calendario si se necesita.
  
 ## Estado acumulado de la rama de desarrollo

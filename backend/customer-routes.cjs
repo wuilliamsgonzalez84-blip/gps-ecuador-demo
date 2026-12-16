@@ -50,7 +50,19 @@ function createCustomerRoutes(db){
   });
   router.post('/logout',async(req,res)=>{try{await db.query('UPDATE customer_sessions SET revoked_at=now() WHERE id=$1 AND customer_id=$2',[req.sessionId,req.customerId]);res.status(204).end()}catch{res.status(503).json({error:'Service unavailable'})}});
   router.get('/vehicles',async(req,res)=>{
-    try{const r=await db.query('SELECT v.id,v.name FROM vehicles v WHERE (EXISTS (SELECT 1 FROM customer_vehicle_access a WHERE a.vehicle_id=v.id AND a.customer_id=$1) OR EXISTS (SELECT 1 FROM customer_accounts ca WHERE ca.id=$1 AND ca.active=true AND ca.role=\'admin\')) ORDER BY v.id',[req.customerId]);res.json({vehicles:r.rows.map(x=>({id:Number(x.id),name:x.name}))})}catch(e){console.error('Customer vehicles error',e.code||e.message);res.status(503).json({error:'Service unavailable'})}
+    try{const r=await db.query('SELECT v.id,v.name,a.display_name,a.map_icon,(a.customer_id IS NOT NULL) AS can_customize FROM vehicles v LEFT JOIN customer_vehicle_access a ON a.vehicle_id=v.id AND a.customer_id=$1 WHERE (EXISTS (SELECT 1 FROM customer_vehicle_access a WHERE a.vehicle_id=v.id AND a.customer_id=$1) OR EXISTS (SELECT 1 FROM customer_accounts ca WHERE ca.id=$1 AND ca.active=true AND ca.role=\'admin\')) ORDER BY v.id',[req.customerId]);res.json({vehicles:r.rows.map(x=>({id:Number(x.id),name:x.display_name??x.name,originalName:x.name,customName:x.display_name??null,icon:x.map_icon??'default',canCustomize:x.can_customize===true}))})}catch(e){console.error('Customer vehicles error',e.code||e.message);res.status(503).json({error:'Service unavailable'})}
+  });
+  // Personal metadata is tied to the private assignment and removed automatically on revocation.
+  router.put('/vehicles/:id/preferences',express.json({limit:'2kb'}),async(req,res)=>{
+    const vehicleId=Number(req.params.id),{name,icon}=req.body||{};
+    if(!/^\d{1,15}$/.test(req.params.id)||!Number.isSafeInteger(vehicleId)||vehicleId<=0||
+      !(name===null||(typeof name==='string'&&name.trim().length>=1&&name.trim().length<=60&&!/[\u0000-\u001f\u007f]/.test(name)))||
+      !['default','car','pickup','motorcycle','truck'].includes(icon))return res.status(400).json({error:'Invalid preferences'});
+    try{
+      const r=await db.query('UPDATE customer_vehicle_access SET display_name=$3,map_icon=$4 WHERE customer_id=$1 AND vehicle_id=$2 RETURNING vehicle_id',[req.customerId,vehicleId,name===null?null:name.trim(),icon]);
+      if(!r.rowCount)return res.status(404).json({error:'Vehicle not found'});
+      res.status(204).end();
+    }catch(e){console.error('Vehicle preferences error',e.code||'unknown');res.status(503).json({error:'Service unavailable'})}
   });
   router.get('/positions',async(req,res)=>{
     try{const r=await db.query('SELECT DISTINCT ON (p.vehicle_id) p.vehicle_id,p.latitude,p.longitude,p.recorded_at,p.speed_kmh,p.heading_degrees,p.ignition_on,p.movement_detected,p.external_mv,p.internal_mv FROM positions p WHERE (EXISTS (SELECT 1 FROM customer_vehicle_access a WHERE a.vehicle_id=p.vehicle_id AND a.customer_id=$1) OR EXISTS (SELECT 1 FROM customer_accounts ca WHERE ca.id=$1 AND ca.active=true AND ca.role=\'admin\')) ORDER BY p.vehicle_id,p.recorded_at DESC',[req.customerId]);res.json({positions:r.rows.map(x=>({vehicleId:Number(x.vehicle_id),latitude:x.latitude,longitude:x.longitude,recordedAt:x.recorded_at,speedKmh:x.speed_kmh??null,headingDegrees:x.heading_degrees??null,ignitionOn:x.ignition_on??null,movementDetected:x.movement_detected??null,externalMv:x.external_mv??null,internalMv:x.internal_mv??null}))})}catch(e){console.error('Customer positions error',e.code||e.message);res.status(503).json({error:'Service unavailable'})}

@@ -39,6 +39,8 @@ class CustomerApi(private val baseUrl: String) {
     fun adminSummary(token: String): JSONObject = request("/api/customer/admin/summary", token = token)
     fun adminAccounts(token: String): JSONObject = request("/api/customer/admin/accounts", token = token)
     fun vehicles(token: String): JSONObject = request("/api/customer/vehicles", token = token)
+    fun saveVehiclePreferences(token: String, id: Long, name: String?, icon: String): JSONObject =
+        request("/api/customer/vehicles/$id/preferences", "PUT", JSONObject().put("name", name ?: JSONObject.NULL).put("icon", icon), token)
     fun positions(token: String): JSONObject = request("/api/customer/positions", token = token)
     fun sendPhonePosition(token: String, vehicleId: Int, latitude: Double, longitude: Double, recordedAt: String): JSONObject =
         request("/api/customer/phone-position", "POST", JSONObject().put("vehicleId", vehicleId).put("latitude", latitude).put("longitude", longitude).put("recordedAt", recordedAt), token)

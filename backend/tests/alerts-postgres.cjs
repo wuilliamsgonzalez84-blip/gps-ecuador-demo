@@ -31,6 +31,7 @@ async function main(){
    GRANT SELECT,INSERT ON admin_audit TO gps_customer;
    GRANT INSERT(name) ON vehicles TO gps_customer;
    GRANT INSERT,DELETE ON customer_vehicle_access TO gps_customer;
+   GRANT UPDATE(display_name,map_icon) ON customer_vehicle_access TO gps_customer;
    GRANT SELECT(id,vehicle_id,imei,active) ON devices TO gps_customer;
    GRANT INSERT(vehicle_id,imei,active) ON devices TO gps_customer;
    GRANT UPDATE(active,last_fresh_fix_at,last_fresh_report_at,last_fresh_vehicle_id) ON devices TO gps_customer;
@@ -69,6 +70,22 @@ async function main(){
   const result=await fetch(url+endpoint,{method,headers:{...(index===null?{}:{Authorization:'Bearer '+tokens[index]}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
   return {status:result.status,body:result.status===204?null:await result.json()};
  }
+ const prefPath='/vehicles/'+vehicles[0].id+'/preferences';
+ assert.equal((await request(prefPath,null,'PUT',{name:'Privado',icon:'truck'})).status,401);
+ assert.equal((await request(prefPath,1,'PUT',{name:'Privado',icon:'truck'})).status,404);
+ assert.equal((await request(prefPath,2,'PUT',{name:'Privado',icon:'truck'})).status,404);
+ assert.equal((await request(prefPath,0,'PUT',{name:'Privado',icon:'bad'})).status,400);
+ assert.equal((await request(prefPath,0,'PUT',{name:'Mi camión',icon:'truck'})).status,204);
+ assert.equal((await request('/vehicles',0)).body.vehicles[0].name,'Mi camión');
+ assert.equal((await request('/vehicles',0)).body.vehicles[0].icon,'truck');
+ await root.query('INSERT INTO customer_vehicle_access(customer_id,vehicle_id) VALUES($1,$2)',[accounts[1].id,vehicles[0].id]);
+ assert.equal((await request('/vehicles',1)).body.vehicles.find(v=>v.id===Number(vehicles[0].id)).name,'Fixture one');
+ assert.equal((await request(prefPath,1,'PUT',{name:'Otro nombre',icon:'car'})).status,204);
+ assert.equal((await request('/vehicles',0)).body.vehicles[0].name,'Mi camión');
+ await root.query('DELETE FROM customer_vehicle_access WHERE customer_id=$1 AND vehicle_id=$2',[accounts[1].id,vehicles[0].id]);
+ assert.equal((await request(prefPath,1,'PUT',{name:null,icon:'default'})).status,404);
+ assert.equal((await request(prefPath,0,'PUT',{name:null,icon:'default'})).status,204);
+ assert.equal((await request('/vehicles',0)).body.vehicles[0].name,'Fixture one');
  const rule={vehicleId:Number(vehicles[0].id),name:'Límite',kind:'speed',limitKmh:80,enabled:true};
  assert.equal((await request('/alert-rules',null)).status,401);
  assert.equal((await request('/alert-rules',1,'POST',rule)).status,403);

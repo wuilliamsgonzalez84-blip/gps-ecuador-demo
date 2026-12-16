@@ -66,6 +66,7 @@ class VehicleMapActivity : Activity() {
                     markers.put(JSONObject().put("latitude", lat).put("longitude", lon)
                         .put("id", point.optInt("id", 0))
                         .put("name", point.optString("name", "Vehículo"))
+                        .put("icon", point.optString("icon", "default"))
                         .put("recordedAt", point.optString("recordedAt", ""))
                         .put("speedKmh", point.opt("speedKmh") ?: JSONObject.NULL)
                         .put("headingDegrees", point.opt("headingDegrees") ?: JSONObject.NULL)
@@ -155,8 +156,10 @@ class VehicleMapActivity : Activity() {
                     val vehicles = api.vehicles(token).optJSONArray("vehicles") ?: JSONArray()
                     val positions = api.positions(token).optJSONArray("positions") ?: JSONArray()
                     val allowed = mutableMapOf<Int, String>()
+                    val icons = mutableMapOf<Int, String>()
                     for (i in 0 until vehicles.length()) {
                         val v = vehicles.getJSONObject(i)
+                        icons[v.getInt("id")] = v.optString("icon", "default")
                         allowed[v.getInt("id")] = v.optString("name", "Vehículo")
                     }
                     val latest = JSONArray()
@@ -166,7 +169,7 @@ class VehicleMapActivity : Activity() {
                         if (!allowed.containsKey(id)) continue
                         val lat = p.getDouble("latitude"); val lon = p.getDouble("longitude")
                         if (!lat.isFinite() || !lon.isFinite() || lat !in -90.0..90.0 || lon !in -180.0..180.0) continue
-                        latest.put(JSONObject().put("id", id).put("name", allowed[id])
+                        latest.put(JSONObject().put("id", id).put("name", allowed[id]).put("icon", icons[id] ?: "default")
                             .put("latitude", lat).put("longitude", lon)
                             .put("recordedAt", p.optString("recordedAt", ""))
                             .put("speedKmh", p.opt("speedKmh") ?: JSONObject.NULL)
@@ -392,8 +395,15 @@ class VehicleMapActivity : Activity() {
                   const power = document.createElement('div');
                   power.textContent = 'Alimentación: '+voltLabel(p.externalMv)+' · Batería GPS: '+voltLabel(p.internalMv);
                   label.appendChild(power);
-                  L.circleMarker([lat,lon],{radius:10,color:seen.color,fillColor:seen.color,fillOpacity:0.85})
-                    .addTo(positionLayer).bindPopup(label);
+                  const glyph = ({car:'🚗',pickup:'🛻',motorcycle:'🏍',truck:'🚚'})[p.icon];
+                  if (typeof glyph === 'string') {
+                    const marker = document.createElement('div');
+                    marker.textContent = glyph;
+                    marker.style.cssText='width:32px;height:32px;box-sizing:border-box;background:white;border:3px solid '+seen.color+';border-radius:50%;font-size:19px;text-align:center;line-height:26px;';
+                    L.marker([lat,lon],{icon:L.divIcon({html:marker,className:'',iconSize:[32,32],iconAnchor:[16,16]})}).addTo(positionLayer).bindPopup(label);
+                  } else {
+                    L.circleMarker([lat,lon],{radius:10,color:seen.color,fillColor:seen.color,fillOpacity:0.85}).addTo(positionLayer).bindPopup(label);
+                  }
                   bounds.push([lat,lon]);
                 }
                 if (fit && bounds.length === 1) map.setView(bounds[0],16);

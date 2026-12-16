@@ -33,8 +33,8 @@ class VehicleToolsPanel(private val activity: Activity, private val api: Custome
     }
     fun open() {
         if(!active()) return
-        AlertDialog.Builder(activity).setTitle("Mantenimiento y reportes")
-            .setItems(arrayOf("Recordatorios de mantenimiento","Estadísticas y PDF")) { _,i -> if(i==0) maintenance() else chooseReport() }
+        AlertDialog.Builder(activity).setTitle("Vehículos, mantenimiento y reportes")
+            .setItems(arrayOf("Recordatorios de mantenimiento","Estadísticas y PDF","Personalizar vehículo")) { _,i -> when(i) { 0 -> maintenance(); 1 -> chooseReport(); else -> customizeVehicle() } }
             .setNegativeButton("Cerrar",null).show()
     }
     private fun chooseVehicle(vehicles: List<JSONObject>, choose: (JSONObject)->Unit) {
@@ -42,6 +42,31 @@ class VehicleToolsPanel(private val activity: Activity, private val api: Custome
         AlertDialog.Builder(activity).setTitle("Selecciona un vehículo")
             .setItems(vehicles.map { it.optString("name") }.toTypedArray()) { _,i -> choose(vehicles[i]) }
             .setNegativeButton("Cerrar",null).show()
+    }
+    private fun customizeVehicle() {
+        load({rows(api.vehicles(token),"vehicles").filter{it.optBoolean("canCustomize")}}) { vehicles ->
+            chooseVehicle(vehicles) { v ->
+                val icons=listOf("default","car","pickup","motorcycle","truck")
+                val labels=listOf("Predeterminado","🚗 Auto","🛻 Camioneta","🏍 Moto","🚚 Camión")
+                val body=LinearLayout(activity).apply {orientation=LinearLayout.VERTICAL;setPadding(32,16,32,16)}
+                body.addView(TextView(activity).apply {text="Nombre privado (vacío para usar nombre original)"})
+                val name=EditText(activity).apply {setSingleLine(true);hint=v.optString("originalName");setText(if(v.isNull("customName")) "" else v.optString("customName"));filters=arrayOf(android.text.InputFilter.LengthFilter(60))}
+                body.addView(name)
+                body.addView(TextView(activity).apply {text="Icono en el mapa"})
+                val picker=Spinner(activity).apply {adapter=ArrayAdapter(activity,android.R.layout.simple_spinner_dropdown_item,labels);setSelection(icons.indexOf(v.optString("icon")).coerceAtLeast(0))}
+                body.addView(picker)
+                val dialog=AlertDialog.Builder(activity).setTitle("Personalizar vehículo").setView(body).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",null).create()
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val label=name.text.toString().trim().takeIf{it.isNotEmpty()}
+                        val icon=icons[picker.selectedItemPosition.coerceIn(0,icons.lastIndex)]
+                        dialog.dismiss()
+                        load({api.saveVehiclePreferences(token,v.getLong("id"),label,icon)}) { message("Preferencias guardadas. Se aplicarán al volver al mapa o actualizarlo.") }
+                    }
+                }
+                dialog.show()
+            }
+        }
     }
     private fun chooseReport() {
         load({rows(api.vehicles(token),"vehicles")}) { vehicles ->

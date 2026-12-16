@@ -13,6 +13,9 @@ CREATE TABLE IF NOT EXISTS customer_vehicle_access (
  vehicle_id BIGINT NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
  PRIMARY KEY(customer_id,vehicle_id)
 );
+ALTER TABLE customer_vehicle_access
+ ADD COLUMN IF NOT EXISTS display_name TEXT CHECK (display_name IS NULL OR length(trim(display_name)) BETWEEN 1 AND 60),
+ ADD COLUMN IF NOT EXISTS map_icon TEXT NOT NULL DEFAULT 'default' CHECK (map_icon IN ('default','car','pickup','motorcycle','truck'));
 CREATE TABLE IF NOT EXISTS customer_sessions (
  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
  customer_id BIGINT NOT NULL REFERENCES customer_accounts(id) ON DELETE CASCADE,

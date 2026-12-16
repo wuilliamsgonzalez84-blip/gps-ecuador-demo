@@ -260,8 +260,10 @@ class MainActivity : Activity() {
                     val vehicles = api.vehicles(token).optJSONArray("vehicles") ?: org.json.JSONArray()
                     val positions = api.positions(token).optJSONArray("positions") ?: org.json.JSONArray()
                     val names = mutableMapOf<Int, String>()
+                    val icons = mutableMapOf<Int, String>()
                     for (i in 0 until vehicles.length()) {
                         val v = vehicles.getJSONObject(i)
+                        icons[v.getInt("id")] = v.optString("icon", "default")
                         names[v.getInt("id")] = v.optString("name", "Vehículo ${v.getInt("id")}")
                     }
                     val markers = org.json.JSONArray()
@@ -271,7 +273,7 @@ class MainActivity : Activity() {
                         val lat = p.getDouble("latitude")
                         val lon = p.getDouble("longitude")
                         if (!names.containsKey(id) || !lat.isFinite() || !lon.isFinite() || lat !in -90.0..90.0 || lon !in -180.0..180.0) continue
-                        markers.put(org.json.JSONObject().put("id", id).put("name", names[id])
+                        markers.put(org.json.JSONObject().put("id", id).put("name", names[id]).put("icon", icons[id] ?: "default")
                             .put("latitude", lat).put("longitude", lon)
                             .put("recordedAt", p.optString("recordedAt", ""))
                             .put("speedKmh", p.opt("speedKmh") ?: org.json.JSONObject.NULL)

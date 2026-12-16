@@ -30,6 +30,7 @@ GRANT INSERT ON public.admin_audit TO gps_customer;
 GRANT SELECT ON public.admin_audit TO gps_customer;
 GRANT INSERT(name) ON public.vehicles TO gps_customer;
 GRANT INSERT,DELETE ON public.customer_vehicle_access TO gps_customer;
+GRANT UPDATE(display_name,map_icon) ON public.customer_vehicle_access TO gps_customer;
 GRANT SELECT(id,vehicle_id,imei,active) ON public.devices TO gps_customer;
 GRANT INSERT(vehicle_id,imei,active) ON public.devices TO gps_customer;
 GRANT UPDATE(active,last_fresh_fix_at,last_fresh_report_at,last_fresh_vehicle_id) ON public.devices TO gps_customer;
