@@ -1,0 +1,9 @@
+# Candidato de publicación Android
+
+GPS Ecuador obtuvo acceso a producción de Google Play el 15 de diciembre de 2026. Este permiso no equivale a publicación ni aprobación del paquete de una nueva versión.
+
+Se prepara versión candidata 0.2.0, versionCode 4 (la última versión confirmada en el proyecto era 0.1.2, código 3). Antes de subir, contrastar que Play Console no tenga ya un código 4 o mayor. Si lo tiene, incrementar el código.
+
+El flujo AAB genera automáticamente un archivo **sin firma** en cambios Android. No se sube a Google Play. En ejecución manual permite firmar únicamente con la clave existente de subida de Play, usando los secretos GPS_UPLOAD_KEYSTORE_BASE64, GPS_UPLOAD_STORE_PASSWORD y GPS_UPLOAD_KEY_PASSWORD, y las variables GPS_UPLOAD_KEY_ALIAS (opcional) y GPS_UPLOAD_CERT_SHA256. La huella debe provenir de la sección Integridad de la aplicación de Google Play (certificado de subida, no certificado de firma de Google). El flujo comprueba la huella del almacén y del AAB firmado. Si falta la clave o no coincide, falla sin crear una clave nueva. Nunca guardar la clave ni contraseñas en Git.
+
+Tras compilar: probar primero el APK en teléfonos físicos y el AAB en prueba interna, verificar la API y el equipo Teltonika, revisar privacidad/datos y permisos, y solo luego presentar a revisión de producción. Los planes de prueba y proveedores no deben activarse sin configuración y validación. No se realiza ningún despliegue automático.

@@ -71,4 +71,6 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node tests/alerts-postgres.cjs
       - name: Verify disposable database backup and restore
+        env:
+          GPS_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
         run: bash tests/backup-restore-test.sh

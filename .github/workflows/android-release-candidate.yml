@@ -1,0 +1,84 @@
+name: GPS Ecuador - AAB candidato
+on:
+  workflow_dispatch:
+    inputs:
+      signed:
+        description: Firmar con la clave de subida existente de Google Play (no publica)
+        type: boolean
+        default: false
+  push:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-release-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build and verify unsigned release candidate
+        if: github.event_name != 'workflow_dispatch' || !inputs.signed
+        working-directory: android
+        env:
+          GPS_FIREBASE_APP_ID: ${{ vars.GPS_FIREBASE_APP_ID }}
+          GPS_FIREBASE_SENDER_ID: ${{ vars.GPS_FIREBASE_SENDER_ID }}
+          GPS_FIREBASE_API_KEY: ${{ vars.GPS_FIREBASE_API_KEY }}
+          GPS_FIREBASE_PROJECT_ID: ${{ vars.GPS_FIREBASE_PROJECT_ID }}
+        run: |
+          gradle --no-daemon bundleRelease
+          unzip -tq app/build/outputs/bundle/release/app-release.aab
+      - name: Build signed candidate only with existing verified upload key
+        if: github.event_name == 'workflow_dispatch' && inputs.signed
+        working-directory: android
+        env:
+          KEYSTORE_B64: ${{ secrets.GPS_UPLOAD_KEYSTORE_BASE64 }}
+          GPS_UPLOAD_STORE_PASSWORD: ${{ secrets.GPS_UPLOAD_STORE_PASSWORD }}
+          GPS_UPLOAD_KEY_PASSWORD: ${{ secrets.GPS_UPLOAD_KEY_PASSWORD }}
+          GPS_UPLOAD_KEY_ALIAS: ${{ vars.GPS_UPLOAD_KEY_ALIAS }}
+          EXPECTED_SHA256: ${{ vars.GPS_UPLOAD_CERT_SHA256 }}
+          GPS_FIREBASE_APP_ID: ${{ vars.GPS_FIREBASE_APP_ID }}
+          GPS_FIREBASE_SENDER_ID: ${{ vars.GPS_FIREBASE_SENDER_ID }}
+          GPS_FIREBASE_API_KEY: ${{ vars.GPS_FIREBASE_API_KEY }}
+          GPS_FIREBASE_PROJECT_ID: ${{ vars.GPS_FIREBASE_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$KEYSTORE_B64" && test -n "$GPS_UPLOAD_STORE_PASSWORD" && test -n "$GPS_UPLOAD_KEY_PASSWORD" && test -n "$EXPECTED_SHA256"
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$key"
+          unset KEYSTORE_B64
+          export GPS_UPLOAD_KEYSTORE_PATH="$key"
+          export GPS_UPLOAD_KEY_ALIAS="${GPS_UPLOAD_KEY_ALIAS:-gps-ecuador-upload}"
+          expected=$(printf '%s' "$EXPECTED_SHA256" | tr -d ':[:space:]' | tr '[:lower:]' '[:upper:]')
+          [[ "$expected" =~ ^[A-F0-9]{64}$ ]]
+          actual=$(keytool -list -v -keystore "$key" -alias "$GPS_UPLOAD_KEY_ALIAS" -storepass:env GPS_UPLOAD_STORE_PASSWORD -J-Duser.language=en | awk '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:lower:]' '[:upper:]')
+          test "$actual" = "$expected" || { echo "Upload certificate mismatch"; exit 1; }
+          gradle --no-daemon bundleRelease
+          aab=app/build/outputs/bundle/release/app-release.aab
+          unzip -tq "$aab"
+          jarsigner -verify "$aab" | grep -q 'jar verified.'
+          actual=$(keytool -printcert -jarfile "$aab" -J-Duser.language=en | awk '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:lower:]' '[:upper:]')
+          test "$actual" = "$expected" || { echo "Signed bundle certificate mismatch"; exit 1; }
+      - name: Store candidate (no Play upload)
+        uses: actions/upload-artifact@v4
+        with:
+          name: GPS-Ecuador-AAB-${{ github.event_name == 'workflow_dispatch' && inputs.signed && 'signed' || 'unsigned' }}
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 7
