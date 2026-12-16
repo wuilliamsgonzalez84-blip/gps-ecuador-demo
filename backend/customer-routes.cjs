@@ -30,6 +30,17 @@ function createCustomerRoutes(db){
   }
   router.use(auth);
   router.get('/me',(req,res)=>res.json({role:req.customerRole}));
+  function adminOnly(req,res,next){if(req.customerRole!=='admin')return res.status(403).json({error:'Forbidden'});next()}
+  router.get('/admin/summary',adminOnly,async(req,res)=>{
+    try{
+      const r=await db.query("SELECT (SELECT count(*) FROM customer_accounts WHERE active) AS accounts,(SELECT count(*) FROM vehicles) AS vehicles,(SELECT count(*) FROM devices WHERE active) AS devices,(SELECT count(*) FROM positions) AS positions");
+      const row=r.rows[0];res.json({accounts:Number(row.accounts),vehicles:Number(row.vehicles),devices:Number(row.devices),positions:Number(row.positions)});
+    }catch(e){console.error('Admin summary error',e.code);res.status(503).json({error:'Service unavailable'})}
+  });
+  router.get('/admin/accounts',adminOnly,async(req,res)=>{
+    try{const r=await db.query("SELECT a.id,a.email,a.active,a.role,count(v.vehicle_id)::int AS assigned FROM customer_accounts a LEFT JOIN customer_vehicle_access v ON v.customer_id=a.id GROUP BY a.id ORDER BY a.id LIMIT 500");res.json({accounts:r.rows.map(x=>({id:Number(x.id),email:x.email,active:x.active,role:x.role,assigned:x.assigned}))});}
+    catch(e){console.error('Admin list error',e.code);res.status(503).json({error:'Service unavailable'})}
+  });
   router.post('/logout',async(req,res)=>{try{await db.query('UPDATE customer_sessions SET revoked_at=now() WHERE id=$1 AND customer_id=$2',[req.sessionId,req.customerId]);res.status(204).end()}catch{res.status(503).json({error:'Service unavailable'})}});
   router.get('/vehicles',async(req,res)=>{
     try{const r=await db.query('SELECT v.id,v.name FROM vehicles v WHERE (EXISTS (SELECT 1 FROM customer_vehicle_access a WHERE a.vehicle_id=v.id AND a.customer_id=$1) OR EXISTS (SELECT 1 FROM customer_accounts ca WHERE ca.id=$1 AND ca.active=true AND ca.role=\'admin\')) ORDER BY v.id',[req.customerId]);res.json({vehicles:r.rows.map(x=>({id:Number(x.id),name:x.name}))})}catch(e){console.error('Customer vehicles error',e.code||e.message);res.status(503).json({error:'Service unavailable'})}
