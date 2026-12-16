@@ -6,6 +6,7 @@ const {mountVehicleServiceRoutes}=require('./vehicle-service-routes.cjs');
 const {mountSetupRoute,mountCommercialRoutes}=require('./commercial-routes.cjs');
 const {mountPublicShareRoutes,mountPrivateShareRoutes}=require('./share-routes.cjs');
 const {mountRecoveryRoutes}=require('./recovery-routes.cjs');
+const {mountPushRoutes}=require('./push-routes.cjs');
 const {promisify}=require('node:util');
 const scrypt=promisify(crypto.scrypt);
 const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
@@ -38,6 +39,7 @@ function createCustomerRoutes(db,options={}){
   }
   router.use(auth);
   mountPrivateShareRoutes(router,db);
+  mountPushRoutes(router,db,options.pushEnabled===true);
   mountAlertRoutes(router,db);
   mountVehicleServiceRoutes(router,db);
   mountCommercialRoutes(router,db);

@@ -118,6 +118,7 @@ class MainActivity : Activity() {
                     val vehicles = api.vehicles(token).optJSONArray("vehicles")
                     val positions = api.positions(token).optJSONArray("positions")
                     val role = api.role(token)
+                    PushAlerts.clear(this@MainActivity)
                     customerToken = token
                     latestAuthorizedLocation = null
                     latestAuthorizedRecordedAt = ""
@@ -129,6 +130,7 @@ class MainActivity : Activity() {
         layout.addView(Button(this).apply { text = "Cerrar sesión privada"; setOnClickListener {
             val token = customerToken
             customerToken = null
+            PushAlerts.clear(this@MainActivity)
             pendingReport = null
             latestAuthorizedLocation = null
             latestAuthorizedRecordedAt = ""
@@ -323,6 +325,15 @@ class MainActivity : Activity() {
                 } catch (_: Exception) {
                     customerStatus.text = "No se pudo abrir el servidor HTTPS"
                 }
+            }
+        })
+        layout.addView(Button(this).apply {
+            text = "Notificaciones de alertas"
+            setOnClickListener {
+                val token=customerToken
+                if(token==null){customerStatus.text="Inicia sesión primero";return@setOnClickListener}
+                val url=serverUrl.text.toString().trim()
+                PushAlerts.open(this@MainActivity,CustomerApi(url),token){ customerToken==token && serverUrl.text.toString().trim()==url }
             }
         })
         layout.addView(Button(this).apply {

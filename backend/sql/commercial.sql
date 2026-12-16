@@ -38,4 +38,19 @@ CREATE TABLE IF NOT EXISTS public.customer_service_plans (
  monthly_cents INTEGER NOT NULL CHECK(monthly_cents BETWEEN 0 AND 10000000),
  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS push_registrations (
+ id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ fid TEXT NOT NULL UNIQUE CHECK (fid ~ '^[A-Za-z0-9_-]{22}$'),
+ binding TEXT NOT NULL CHECK (binding ~ '^[a-f0-9]{32}$'),
+ customer_id BIGINT NOT NULL REFERENCES customer_accounts(id) ON DELETE CASCADE,
+ session_id BIGINT NOT NULL UNIQUE REFERENCES customer_sessions(id) ON DELETE CASCADE,
+ starts_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ mute_until TIMESTAMPTZ
+);
+CREATE TABLE IF NOT EXISTS push_deliveries (
+ registration_id BIGINT NOT NULL REFERENCES push_registrations(id) ON DELETE CASCADE,
+ event_id BIGINT NOT NULL REFERENCES vehicle_alert_events(id) ON DELETE CASCADE,
+ result TEXT NOT NULL DEFAULT 'claimed' CHECK(result IN ('claimed','sent','failed')),
+ PRIMARY KEY(registration_id,event_id)
+);
 COMMIT;

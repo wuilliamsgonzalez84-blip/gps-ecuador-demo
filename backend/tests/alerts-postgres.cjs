@@ -28,6 +28,8 @@ async function main(){
    GRANT INSERT ON customer_sessions TO gps_customer;
    GRANT UPDATE(revoked_at) ON customer_sessions TO gps_customer;
    GRANT SELECT,INSERT,UPDATE ON customer_setup_tokens TO gps_customer;
+   GRANT SELECT,INSERT,UPDATE,DELETE ON public.push_registrations,public.push_deliveries TO gps_customer;
+   GRANT USAGE,SELECT ON SEQUENCE public.push_registrations_id_seq TO gps_customer;
    GRANT SELECT,INSERT ON admin_audit TO gps_customer;
    GRANT INSERT(name) ON vehicles TO gps_customer;
    GRANT INSERT,DELETE ON customer_vehicle_access TO gps_customer;
@@ -65,7 +67,7 @@ async function main(){
  const owner=(await root.query("INSERT INTO customer_accounts(email,password_hash,role) VALUES('admin@example.test','unused','admin') RETURNING id")).rows[0].id;
  const ownerToken=crypto.randomBytes(32).toString('hex');tokens.push(ownerToken);
  await root.query("INSERT INTO customer_sessions(customer_id,token_hash,expires_at) VALUES($1,$2,now()+interval '1 hour')",[owner,crypto.createHash('sha256').update(ownerToken).digest('hex')]);
- const outbox=[];const app=express();app.use('/api/customer',routes(customer,{recoveryMailer:async message=>{outbox.push(message);}}));
+ const outbox=[];const app=express();app.use('/api/customer',routes(customer,{recoveryMailer:async message=>{outbox.push(message);},pushEnabled:true}));
  server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});
  const url='http://127.0.0.1:'+server.address().port+'/api/customer';
  async function request(endpoint,index=0,method='GET',body){
@@ -130,6 +132,13 @@ async function main(){
  const created=await request('/alert-rules',0,'POST',rule);assert.equal(created.status,201);
  const rid=created.body.id;
  assert.equal((await request('/alert-rules',0)).body.rules.length,1);
+ const registration={fid:'c'.repeat(22),binding:'a'.repeat(32),consent:true};
+ assert.equal((await request('/push-settings',null,'PUT',registration)).status,401);
+ assert.equal((await request('/push-settings',0,'PUT',{...registration,consent:false})).status,400);
+ assert.equal((await request('/push-settings',0,'PUT',registration)).status,204);
+ assert.equal((await request('/push-settings',0)).body.registered,true);
+ assert.equal((await request('/push-settings',1)).body.registered,false);
+
  assert.equal((await request('/alert-rules',1)).body.rules.length,0);
  assert.equal((await request('/alert-rules/'+rid,1,'PUT',rule)).status,404);
  assert.equal((await request('/alert-rules/'+rid,1,'DELETE')).status,404);
@@ -145,6 +154,15 @@ async function main(){
  let alerts=await request('/alerts');assert.equal(alerts.status,200);assert.equal(alerts.body.alerts.length,1);
  const aid=alerts.body.alerts[0].id;
  assert.equal(alerts.body.alerts[0].kind,'speed_exceeded');
+ const {dispatchPush}=require('../push-routes.cjs');const pushed=[];
+ assert.equal(await dispatchPush(customer,async(fid,binding)=>{pushed.push({fid,binding});return 'sent';}),1);
+ assert.deepEqual(pushed,[{fid:registration.fid,binding:registration.binding}]);
+ assert.equal(await dispatchPush(customer,async()=>{throw Error('duplicate');}),0);
+ assert.equal((await request('/push-settings/mute',0,'PUT',{minutes:60})).status,204);
+ assert.ok((await request('/push-settings',0)).body.muteUntil);
+ assert.equal((await request('/push-settings',0,'DELETE')).status,204);
+ assert.equal((await request('/push-settings',0)).body.registered,false);
+
  assert.equal((await request('/alerts',1)).body.alerts.length,0);
  assert.equal((await request('/alerts/'+aid+'/read',1,'POST')).status,404);
  assert.equal((await request('/alerts/'+aid+'/read',0,'POST')).status,204);

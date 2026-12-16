@@ -30,9 +30,9 @@ Actualizado: 16 de diciembre de 2026. Este documento define el alcance de desarr
 - [x] Mapa, filtros de historial/reproducción, velocidad y rumbo, estados por antigüedad de reporte.
 - [x] Geocercas con selector en mapa, alertas de velocidad y ausencia/recuperación de reportes, bandeja privada.
 - [x] Mantenimiento por fecha/odómetro manual, estadísticas por período y PDF con trazado esquemático.
-- [ ] Push y preferencias/silencio; pendiente configuración y entrega real a dos dispositivos.
+- [ ] Push y preferencias/silencio: registro FID con consentimiento y sesión vigente, aviso genérico sin ubicación, revocación, silencio 1/8/24h y despacho FCM HTTP v1 implementados. CI y configuración de Firebase, prueba de notificaciones en segundo plano en dos teléfonos pendientes.
 - [x] Gestión comercial inicial: clientes, códigos de recuperación de un uso, asignación de vehículos, registro GPS, flotas agrupadas por cuenta, auditoría y planes/mensualidades manuales. Backend y compilación Android exitosos.
-- [ ] Recuperación de contraseña por correo: código de un solo uso, respuesta uniforme, límites de envío y transporte transaccional opcional implementados. Pruebas locales aprobadas; CI, dominio remitente verificado, clave de proveedor y entrega real pendientes. Activación manual sigue disponible.
+- [ ] Recuperación de contraseña por correo: código de un solo uso, respuesta uniforme, límites de envío y transporte transaccional opcional implementados. Backend #49776421042 y Android #49776421726 exitosos; dominio remitente verificado, clave de proveedor y entrega real pendientes. Activación manual sigue disponible.
 - [ ] Organizaciones multiusuario con permisos delegados y proveedor de cobro real.
 - [ ] Apariencia claro/oscuro/sistema implementada para pantallas nativas y controles del mapa; las teselas conservan colores originales. Preferencia local aplicada en próxima apertura, sin cerrar sesión. CI Android #49775914935 exitoso; pendiente revisión visual en Android físico.
 - [ ] Inglés, navegación y pruebas de accesibilidad; pendientes.

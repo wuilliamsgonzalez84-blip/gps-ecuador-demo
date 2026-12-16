@@ -26,6 +26,8 @@ GRANT CONNECT ON DATABASE gps_ecuador TO gps_customer;
 GRANT INSERT(email,password_hash) ON public.customer_accounts TO gps_customer;
 GRANT UPDATE(active,password_hash) ON public.customer_accounts TO gps_customer;
 GRANT SELECT,INSERT,UPDATE ON public.customer_setup_tokens TO gps_customer;
+GRANT SELECT,INSERT,UPDATE,DELETE ON public.push_registrations,public.push_deliveries TO gps_customer;
+GRANT USAGE,SELECT ON SEQUENCE public.push_registrations_id_seq TO gps_customer;
 GRANT INSERT ON public.admin_audit TO gps_customer;
 GRANT SELECT ON public.admin_audit TO gps_customer;
 GRANT INSERT(name) ON public.vehicles TO gps_customer;
@@ -53,7 +55,7 @@ GRANT USAGE, SELECT ON SEQUENCE public.positions_id_seq, public.customer_session
 SQL
 # Install the existing customer API away from any legacy deployment.
 install -d -m 755 /opt/gps-ecuador/customer-api /opt/gps-ecuador/customer-api/lib
-install -m 644 "$src/package.json" "$src/customer-server.cjs" "$src/customer-routes.cjs" "$src/alert-routes.cjs" "$src/vehicle-service-routes.cjs" "$src/commercial-routes.cjs" "$src/share-routes.cjs" "$src/recovery-routes.cjs" /opt/gps-ecuador/customer-api/
+install -m 644 "$src/package.json" "$src/customer-server.cjs" "$src/customer-routes.cjs" "$src/alert-routes.cjs" "$src/vehicle-service-routes.cjs" "$src/commercial-routes.cjs" "$src/share-routes.cjs" "$src/recovery-routes.cjs" "$src/push-routes.cjs" /opt/gps-ecuador/customer-api/
 install -m 644 "$src/lib/alert-engine.cjs" "$src/lib/trip-stats.cjs" /opt/gps-ecuador/customer-api/lib/
 cd /opt/gps-ecuador/customer-api
 npm install --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error
@@ -82,6 +84,7 @@ Group=gps_customer
 WorkingDirectory=/opt/gps-ecuador/customer-api
 EnvironmentFile=/etc/gps-ecuador/customer.env
 EnvironmentFile=-/etc/gps-ecuador/recovery-email.env
+EnvironmentFile=-/etc/gps-ecuador/push.env
 ExecStart=/usr/bin/node /opt/gps-ecuador/customer-api/customer-server.cjs
 Restart=on-failure
 RestartSec=5

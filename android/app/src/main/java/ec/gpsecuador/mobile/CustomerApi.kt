@@ -54,6 +54,12 @@ class CustomerApi(private val baseUrl: String) {
         request("/api/customer/phone-position", "POST", JSONObject().put("vehicleId", vehicleId).put("latitude", latitude).put("longitude", longitude).put("recordedAt", recordedAt), token)
     fun history(token: String, vehicleId: Int, from: String, to: String): JSONObject =
         request("/api/customer/history?vehicleId=$vehicleId&from=${URLEncoder.encode(from, "UTF-8")}&to=${URLEncoder.encode(to, "UTF-8")}", token = token)
+    fun pushSettings(token: String): JSONObject = request("/api/customer/push-settings", token=token)
+    fun registerPush(token: String, fid: String, binding: String): JSONObject =
+        request("/api/customer/push-settings","PUT",JSONObject().put("fid",fid).put("binding",binding).put("consent",true),token)
+    fun mutePush(token: String, minutes: Int): JSONObject =
+        request("/api/customer/push-settings/mute","PUT",JSONObject().put("minutes",minutes),token)
+    fun disablePush(token: String) { request("/api/customer/push-settings","DELETE",token=token) }
     fun alertRules(token: String): JSONObject = request("/api/customer/alert-rules", token = token)
     fun saveAlertRule(token: String, rule: JSONObject, id: Long? = null): JSONObject =
         if (id == null) request("/api/customer/alert-rules", "POST", rule, token)
