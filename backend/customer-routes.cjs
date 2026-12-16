@@ -54,7 +54,7 @@ function createCustomerRoutes(db){
     const start=Date.parse(from),end=Date.parse(to);
     if(!Number.isSafeInteger(vehicleId)||vehicleId<=0||!/^\d{4}-\d{2}-\d{2}T/.test(from)||!/^\d{4}-\d{2}-\d{2}T/.test(to)||!Number.isFinite(start)||!Number.isFinite(end)||end<=start||end-start>31*86400000)return res.status(400).json({error:'Invalid vehicle or date range'});
     try{
-      const r=await db.query('SELECT p.latitude,p.longitude,p.recorded_at FROM positions p WHERE (EXISTS (SELECT 1 FROM customer_vehicle_access a WHERE a.vehicle_id=p.vehicle_id AND a.customer_id=$1) OR EXISTS (SELECT 1 FROM customer_accounts ca WHERE ca.id=$1 AND ca.active=true AND ca.role=\'admin\')) AND a.vehicle_id=$2 AND p.recorded_at >= $3 AND p.recorded_at < $4 ORDER BY p.recorded_at DESC LIMIT 500',[req.customerId,vehicleId,new Date(start),new Date(end)]);
+      const r=await db.query('SELECT p.latitude,p.longitude,p.recorded_at FROM positions p WHERE (EXISTS (SELECT 1 FROM customer_vehicle_access a WHERE a.vehicle_id=p.vehicle_id AND a.customer_id=$1) OR EXISTS (SELECT 1 FROM customer_accounts ca WHERE ca.id=$1 AND ca.active=true AND ca.role=\'admin\')) AND p.vehicle_id=$2 AND p.recorded_at >= $3 AND p.recorded_at < $4 ORDER BY p.recorded_at DESC LIMIT 500',[req.customerId,vehicleId,new Date(start),new Date(end)]);
       res.json({vehicleId,positions:r.rows.map(x=>({latitude:x.latitude,longitude:x.longitude,recordedAt:x.recorded_at}))});
     }catch(e){console.error('Customer history error',e.code||e.message);res.status(503).json({error:'Service unavailable'})}
   });
