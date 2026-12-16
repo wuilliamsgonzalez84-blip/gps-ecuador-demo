@@ -4,6 +4,10 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.widget.*
 import android.text.InputType
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.WebResourceRequest
+import android.view.ViewGroup
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -122,6 +126,105 @@ class AlertsPanel(
                     }.show()
             }.setNegativeButton("Volver") { _, _ -> rules() }.show()
     }
+    private fun chooseZoneCenter(
+        existingLat: Double?, existingLon: Double?, vehicle: Long, radius: Int,
+        selected: (Double, Double) -> Unit
+    ) {
+        if (!active()) return
+        AlertDialog.Builder(activity).setTitle("Seleccionar centro en mapa")
+            .setMessage("El mapa utiliza OpenStreetMap y descarga archivos de Leaflet. Los proveedores pueden recibir información de la zona consultada. No se enviarán las coordenadas nuevas al servidor GPS Ecuador hasta pulsar Guardar regla.")
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Ver mapa") { _, _ ->
+                if (existingLat != null && existingLon != null && existingLat.isFinite() && existingLon.isFinite() &&
+                    existingLat in -90.0..90.0 && existingLon in -180.0..180.0) {
+                    showCenterMap(existingLat, existingLon, radius, selected)
+                } else {
+                    load({
+                        val position = entries(api.positions(token).optJSONArray("positions") ?: JSONArray())
+                            .firstOrNull { it.optLong("vehicleId") == vehicle }
+                        Pair(position?.optDouble("latitude"), position?.optDouble("longitude"))
+                    }) { coords -> showCenterMap(coords.first, coords.second, radius, selected) }
+                }
+            }.show()
+    }
+    private fun showCenterMap(lat: Double?, lon: Double?, radius: Int, selected: (Double, Double) -> Unit) {
+        if (!active()) return
+        // The map can only propose numeric coordinates. No JavaScript bridge, tokens,
+        // customer identifiers or server requests are exposed to it.
+        val valid = lat != null && lon != null && lat.isFinite() && lon.isFinite() &&
+            lat in -90.0..90.0 && lon in -180.0..180.0
+        val centerLat = if (valid) lat else 0.0
+        val centerLon = if (valid) lon else 0.0
+        val zoom = if (valid) 15 else 2
+        val web = WebView(activity).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = false
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.setGeolocationEnabled(false)
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?) = true
+                override fun shouldOverrideUrlLoading(view: WebView?, url: String?) = true
+            }
+        }
+        val mapContainer = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(activity).apply {
+                text = "Toca el lugar que deseas proteger. El círculo representa el radio de la geocerca."
+                setPadding(24, 12, 24, 12)
+            })
+            val height = (activity.resources.displayMetrics.heightPixels * 0.48).toInt()
+            addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height))
+        }
+        val page = """
+            <!doctype html><html lang="es"><head>
+            <meta name="viewport" content="width=device-width,initial-scale=1">
+            <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+            <style>html,body,#map{width:100%;height:100%;margin:0}.note{position:absolute;top:12px;right:12px;background:white;padding:8px;z-index:500;font:14px sans-serif;border-radius:5px}</style>
+            </head><body><div id="map"></div><div class="note" id="note">Toca el mapa</div>
+            <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+            <script>
+            window.chosenCenter=null;
+            if(typeof L!=='undefined'){
+              const m=L.map('map').setView([$centerLat,$centerLon],$zoom);
+              L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(m);
+              let ring;
+              m.on('click',e=>{
+                const p=e.latlng.wrap();
+                window.chosenCenter=[p.lat,p.lng];
+                if(ring)ring.setLatLng(p);else ring=L.circle(p,{radius:$radius,color:'#007e75',fillOpacity:0.2}).addTo(m);
+                document.getElementById('note').textContent=p.lat.toFixed(5)+', '+p.lng.toFixed(5);
+              });
+            }
+            </script></body></html>
+        """.trimIndent()
+        val dialog = AlertDialog.Builder(activity).setTitle("Centro de la geocerca")
+            .setView(mapContainer).setNegativeButton("Cancelar", null).setPositiveButton("Usar centro", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (!active()) { dialog.dismiss(); return@setOnClickListener }
+                web.evaluateJavascript("window.chosenCenter") { result ->
+                    if (!active() || !dialog.isShowing) return@evaluateJavascript
+                    try {
+                        val point = JSONArray(result ?: "null")
+                        val x = point.getDouble(0); val y = point.getDouble(1)
+                        require(x.isFinite() && y.isFinite() && x in -90.0..90.0 && y in -180.0..180.0)
+                        selected(x,y)
+                        dialog.dismiss()
+                    } catch (_: Exception) {
+                        Toast.makeText(activity,"Toca un punto en el mapa primero.",Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+        dialog.setOnDismissListener {
+            web.stopLoading()
+            (web.parent as? ViewGroup)?.removeView(web)
+            web.destroy()
+        }
+        dialog.show()
+        web.loadDataWithBaseURL("https://unpkg.com/", page, "text/html", "UTF-8", null)
+    }
     private fun editRule(kind: String, vehicles: List<JSONObject>, previous: JSONObject?) {
         if (!active()) return
         if (kind !in listOf("speed", "geofence", "signal")) { message("Tipo de regla no compatible"); return }
@@ -154,7 +257,26 @@ class AlertsPanel(
             val decimal = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
             lat = field("Latitud del centro", previous?.optDouble("latitude")?.toString() ?: "", decimal)
             lon = field("Longitud del centro", previous?.optDouble("longitude")?.toString() ?: "", decimal)
-            body.addView(TextView(activity).apply { text = "Introduce coordenadas válidas del centro de la zona." })
+            body.addView(Button(activity).apply {
+                text = "Elegir centro en mapa"
+                setOnClickListener {
+                    val selectedVehicle = options.getOrNull(picker.selectedItemPosition)?.optLong("id") ?: 0
+                    val meters = value.text.toString().toIntOrNull()
+                    if (meters == null || meters !in 100..50000) {
+                        value.error = "Selecciona un radio válido primero"
+                        return@setOnClickListener
+                    }
+                    chooseZoneCenter(
+                        lat?.text.toString().replace(',', '.').toDoubleOrNull(),
+                        lon?.text.toString().replace(',', '.').toDoubleOrNull(),
+                        selectedVehicle, meters
+                    ) { x, y ->
+                        lat?.setText(String.format(java.util.Locale.US, "%.6f", x))
+                        lon?.setText(String.format(java.util.Locale.US, "%.6f", y))
+                    }
+                }
+            })
+            body.addView(TextView(activity).apply { text = "También puedes introducir las coordenadas manualmente." })
         }
         if (kind == "signal") body.addView(TextView(activity).apply {
             text = "Se activa tras el primer reporte GPS válido. No confirma que la SIM esté desconectada."

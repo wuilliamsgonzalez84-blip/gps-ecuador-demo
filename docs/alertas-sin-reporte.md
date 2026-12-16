@@ -10,4 +10,4 @@ Desarrollo en rama de prueba, sin despliegue. El receptor conserva la hora local
 Aplicar signal-alerts.sql después de vehicle-alerts.sql; el upgrade es aditivo, incluye nuevas restricciones y no rellena fechas históricas. Otorgar permiso de actualización al rol receptor solo sobre las tres nuevas columnas de devices. Instalar signal-monitor.cjs en el receptor. No ejecutar restauración, despliegue ni reinicio de producción sin copia y validación. La futura función para desactivar/reactivar dispositivos deberá limpiar sus marcas de reportes si se desea un nuevo baseline.
 
 ## Validación
-Pruebas locales de motor, almacenamiento y temporizador, y ejercicio CI con PostgreSQL desechable, dos clientes, reglas de señal, duplicados, alerta y recuperación. Validar el receptor real con FMC920/Hologram antes de activar en producción.
+Pruebas locales de motor, almacenamiento y temporizador, y ejercicio CI con PostgreSQL desechable, dos clientes, reglas de señal, duplicados, alerta y recuperación. Backend checks #49771084262 exitoso con ambos trabajos Node y PostgreSQL. Validar el receptor real con FMC920/Hologram antes de activar en producción.
