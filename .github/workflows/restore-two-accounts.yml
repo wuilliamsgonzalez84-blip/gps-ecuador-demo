@@ -1,0 +1,58 @@
+name: GPS Ecuador - restablecer demo y propietario
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/restore-two-accounts.yml']
+permissions:
+  contents: read
+jobs:
+  restore-accounts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Aprovisionar dos cuentas mediante canal cifrado
+        env:
+          SSH_KEY: ${{ secrets.GPS_VULTR_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          export KEY_PATH="$key"
+          python3 - <<'PY'
+          import os, re, base64
+          from pathlib import Path
+          raw = os.environ["SSH_KEY"].strip().lstrip("\ufeff")
+          raw = raw.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\r", "")
+          if not raw: raise SystemExit("Falta el secreto SSH existente")
+          if raw[:1] in ("'", '"') and raw[-1:] == raw[:1]:
+              raw = raw[1:-1].strip()
+          if "-----BEGIN " not in raw:
+              raw = base64.b64decode(re.sub(r"\s+", "", raw), validate=True).decode("ascii")
+          m = re.fullmatch(r"\s*-----BEGIN (OPENSSH PRIVATE KEY|RSA PRIVATE KEY|EC PRIVATE KEY|PRIVATE KEY)-----\s*(.*?)\s*-----END \1-----\s*", raw, re.S)
+          if not m: raise SystemExit("Formato de clave no admitido")
+          kind, body = m.groups()
+          body = re.sub(r"\s+", "", body)
+          base64.b64decode(body, validate=True)
+          Path(os.environ["KEY_PATH"]).write_text("-----BEGIN "+kind+"-----\n"+"\n".join(body[i:i+64] for i in range(0,len(body),64))+"\n-----END "+kind+"-----\n")
+          PY
+          ssh-keygen -y -P '' -f "$key" >/dev/null
+          hostfile=$(mktemp)
+          trap 'rm -f "$key" "$hostfile"' EXIT
+          ssh-keyscan -T 10 -t ed25519 64.176.222.144 2>/dev/null > "$hostfile"
+          test -s "$hostfile"
+          actual=$(ssh-keygen -lf "$hostfile" -E sha256 | awk '{print $2}')
+          test "$actual" = 'SHA256:WUWpEGhaFCAhwUPo70AUTMGx3QpcYWvWxAiuf7C+17I' || { echo 'Huella no coincide; acceso cancelado'; exit 1; }
+          node --check backend/customer-routes.cjs
+          python3 -m py_compile backend/provision-recovery-accounts.py
+          stage=$(mktemp -d)
+          trap 'rm -rf "$stage"; rm -f "$key" "$hostfile"' EXIT
+          cp backend/customer-routes.cjs backend/provision-recovery-accounts.py "$stage/"
+          printf '%s' 'azHo94KN6ZfXnVQX95vzrvNPSCO/Iy1FiGaM+FMmBYIe8gAQdf31cau1NoXisaPokCtyAyLoUmWrca10iMXv6lRUMoFsYht3h/sl0+lFgHEunWUCmvDZ1weJ/bU33jFD0YN0WreNID95wxVx4uZU1FRkYeD//8IQfFtLkK5zKBg7mHL6hO6lX5YvX2GUiYrsrve2rheGuzQIwI3idBekbcX/NV/POSmPiZOFdFKtr8cjNtU+B2zT1k3ZxTKUTNgT3GuE0jeFa4CZnBC7OLjnO41bDrV3+kzA/yUZeb7NNVCTSFXd1cgp/1/aOGH/Lqcaos039VdCUOhgu/qT7bT5drgzNcxF6vPGeDAOZp4MNCUbht6ujCIF8qy2m64JpRtWpqjGmg54j/RCVjlVdqdWfKLCKwyLEK272rQlh8QhiDfeqFl+hO+sbErCA84Dp33Iq3P7yv739hRtIoCoVITqlVmRX+3WK53NlNeDr9qyjGV8vGQJ50leiG+y++IvAnLH' > "$stage/encrypted.b64"
+          tar -C "$stage" -cf - . | ssh -i "$key" -o UserKnownHostsFile="$hostfile" -o StrictHostKeyChecking=yes -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=12 root@64.176.222.144 'set -eu; d=$(mktemp -d); trap "rm -rf \"$d\"" EXIT; tar -xf - -C "$d"; test -f /root/gps-account-recovery/decrypt.pem; runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador -c "ALTER TABLE customer_accounts ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT '\''customer'\'' CHECK (role IN ('\''customer'\'','\''admin'\''));"; app=/opt/gps-ecuador/customer-api/customer-routes.cjs; cp -p "$app" "$d/previous"; install -m 644 "$d/customer-routes.cjs" "$app"; systemctl restart gps-customer-api; if ! curl --retry 6 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8091/api/health; then cp -p "$d/previous" "$app"; systemctl restart gps-customer-api; exit 1; fi; python3 "$d/provision-recovery-accounts.py" < "$d/encrypted.b64"'
+          curl -fsS https://api.gpsecuadorpro.com/api/health
+          echo 'RECOVERY_HTTPS_REACHABLE'
