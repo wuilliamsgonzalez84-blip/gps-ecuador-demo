@@ -22,9 +22,11 @@ jobs:
         with:
           node-version: '22'
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Syntax check
-        run: npm run check
+        run: |
+          npm run check
+          bash -n restore-new-vps.sh restore-receiver.sh tests/backup-restore-test.sh
       - name: API tests
         run: node --test test/*.test.js
       - name: Customer permission and Teltonika telemetry checks
@@ -66,5 +68,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node tests/alerts-postgres.cjs
+      - name: Verify disposable database backup and restore
+        run: bash tests/backup-restore-test.sh

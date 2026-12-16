@@ -1,6 +1,9 @@
 name: GPS Ecuador - restaurar receptor Teltonika local
 on:
   workflow_dispatch:
+concurrency:
+  group: gps-vps-release
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:

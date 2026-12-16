@@ -2,6 +2,8 @@
 set -euo pipefail
 src=$(cd "$(dirname "$0")" && pwd)
 test "$(id -u)" = 0
+exec 9>/run/lock/gps-ecuador-release.lock
+flock -n 9 || { echo "Another GPS release is running"; exit 1; }
 systemctl is-active --quiet gps-customer-api
 test -d /opt/gps-ecuador/customer-api/node_modules
 node "$src/tests/teltonika-codec-test.cjs"
