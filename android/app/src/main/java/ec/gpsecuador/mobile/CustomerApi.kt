@@ -35,6 +35,9 @@ class CustomerApi(private val baseUrl: String) {
     }
     fun login(email: String, password: String): String =
         request("/api/customer/login", "POST", JSONObject().put("email", email).put("password", password)).getString("token")
+    fun role(token: String): String = request("/api/customer/me", token = token).getString("role")
+    fun adminSummary(token: String): JSONObject = request("/api/customer/admin/summary", token = token)
+    fun adminAccounts(token: String): JSONObject = request("/api/customer/admin/accounts", token = token)
     fun vehicles(token: String): JSONObject = request("/api/customer/vehicles", token = token)
     fun positions(token: String): JSONObject = request("/api/customer/positions", token = token)
     fun sendPhonePosition(token: String, vehicleId: Int, latitude: Double, longitude: Double, recordedAt: String): JSONObject =
