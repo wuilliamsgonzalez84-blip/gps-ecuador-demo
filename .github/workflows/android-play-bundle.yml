@@ -2,16 +2,19 @@ name: GPS Ecuador Play Bundle
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'mejoras/mapa-historial-v1']
     paths: ['.github/workflows/android-play-bundle.yml']
 jobs:
   bundle:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.event.head_commit.message == 'Verificar VPS y firmar candidato 0.2.0 autorizado 2026-12-16'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -42,12 +45,21 @@ jobs:
           GPS_UPLOAD_STORE_PASSWORD: ${{ secrets.GPS_UPLOAD_STORE_PASSWORD }}
           GPS_UPLOAD_KEY_PASSWORD: ${{ secrets.GPS_UPLOAD_STORE_PASSWORD }}
           GPS_UPLOAD_KEY_ALIAS: gps-ecuador-upload
+          GPS_FIREBASE_APP_ID: ${{ vars.GPS_FIREBASE_APP_ID }}
+          GPS_FIREBASE_SENDER_ID: ${{ vars.GPS_FIREBASE_SENDER_ID }}
+          GPS_FIREBASE_API_KEY: ${{ vars.GPS_FIREBASE_API_KEY }}
+          GPS_FIREBASE_PROJECT_ID: ${{ vars.GPS_FIREBASE_PROJECT_ID }}
         run: gradle --no-daemon --stacktrace bundleRelease
       - name: Verify app ID
         run: grep -F 'applicationId = "ec.gpsecuador.mobile"' android/app/build.gradle.kts
       - name: Verify signed AAB
         run: |
-          jarsigner -verify android/app/build/outputs/bundle/release/*.aab
+          set -euo pipefail
+          aab=android/app/build/outputs/bundle/release/app-release.aab
+          unzip -tq "$aab"
+          jarsigner -verify "$aab" | tee "$RUNNER_TEMP/gps-signature-check.txt"
+          grep -F 'jar verified.' "$RUNNER_TEMP/gps-signature-check.txt"
+          keytool -printcert -jarfile "$aab" -J-Duser.language=en | grep 'SHA256:'
           grep -F 'https://api.gpsecuadorpro.com' android/app/src/main/java/ec/gpsecuador/mobile/MainActivity.kt
       - name: Save signed AAB
         uses: actions/upload-artifact@v4
@@ -55,3 +67,6 @@ jobs:
           name: GPS-Ecuador-Play-signed-AAB
           path: android/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
+      - name: Remove temporary private key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/gps-upload.jks"

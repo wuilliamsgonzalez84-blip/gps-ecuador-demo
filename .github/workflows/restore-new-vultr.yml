@@ -9,6 +9,9 @@ on:
           - verify
           - deploy
         default: verify
+  push:
+    branches: ['mejoras/mapa-historial-v1']
+    paths: ['.github/workflows/restore-new-vultr.yml']
 concurrency:
   group: gps-vps-release
   cancel-in-progress: false
@@ -16,6 +19,7 @@ permissions:
   contents: read
 jobs:
   restore-base:
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Verificar VPS y firmar candidato 0.2.0 autorizado 2026-12-16'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -25,7 +29,7 @@ jobs:
       - name: Restaurar estructura y API en el VPS verificado
         env:
           SSH_KEY: ${{ secrets.GPS_VULTR_SSH_KEY }}
-          RELEASE_MODE: ${{ inputs.mode }}
+          RELEASE_MODE: ${{ github.event_name == 'push' && 'verify' || inputs.mode }}
         run: |
           set -euo pipefail
           umask 077
