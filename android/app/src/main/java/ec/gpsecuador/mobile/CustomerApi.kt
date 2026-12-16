@@ -62,5 +62,13 @@ class CustomerApi(private val baseUrl: String) {
         else request("/api/customer/maintenance/$id", "PUT", item, token)
     fun completeMaintenance(token: String, id: Long): JSONObject = request("/api/customer/maintenance/$id/complete", "POST", token = token)
     fun deleteMaintenance(token: String, id: Long) { request("/api/customer/maintenance/$id", "DELETE", token = token) }
+    fun setupPassword(code: String, password: String) {
+        request("/api/customer/setup-password","POST",JSONObject().put("code",code).put("password",password))
+    }
+    // Only predefined relative administrative routes from the native panel are accepted.
+    fun commercial(token: String, path: String, method: String = "GET", body: JSONObject? = null): JSONObject {
+        require(path.startsWith("/admin/") || path == "/fleets" || path == "/service-plan")
+        return request("/api/customer"+path,method,body,token)
+    }
     fun logout(token: String) { request("/api/customer/logout", "POST", token = token) }
 }

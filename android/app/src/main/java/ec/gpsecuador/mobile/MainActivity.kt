@@ -71,31 +71,38 @@ class MainActivity : Activity() {
             visibility = android.view.View.GONE
             setOnClickListener {
                 val token = customerToken ?: return@setOnClickListener
-                isEnabled = false
-                Thread {
-                    try {
-                        val api = CustomerApi(serverUrl.text.toString().trim())
-                        val stats = api.adminSummary(token)
-                        val list = api.adminAccounts(token).optJSONArray("accounts")
-                        val detail = StringBuilder()
-                        detail.append("Cuentas activas: ${stats.optInt("accounts")}\n")
-                        detail.append("Vehículos: ${stats.optInt("vehicles")}\n")
-                        detail.append("Dispositivos activos: ${stats.optInt("devices")}\n")
-                        detail.append("Posiciones: ${stats.optInt("positions")}\n\n")
-                        for (i in 0 until (list?.length() ?: 0)) {
-                            val item = list?.optJSONObject(i) ?: continue
-                            detail.append(item.optString("email")).append(" · ").append(item.optString("role")).append(if (item.optBoolean("active")) " · activa" else " · suspendida").append("\n")
-                        }
-                        runOnUiThread {
-                            if (customerToken == token) android.app.AlertDialog.Builder(this@MainActivity).setTitle("Panel de administrador").setMessage(detail.toString()).setPositiveButton("Cerrar", null).show()
-                        }
-                    } catch (e: Exception) {
-                        runOnUiThread { customerStatus.text = "No se pudo consultar el panel: ${e.message}" }
-                    } finally { runOnUiThread { isEnabled = true } }
-                }.start()
+                val url = serverUrl.text.toString().trim()
+                CommercialPanel(this@MainActivity, CustomerApi(url), token) {
+                    customerToken == token && serverUrl.text.toString().trim() == url
+                }.admin()
             }
         }
         layout.addView(adminButton)
+        layout.addView(Button(this).apply {
+            text = "Activar cuenta o recuperar contraseña"
+            setOnClickListener {
+                if(customerToken != null) {
+                    customerStatus.text = "Cierra la sesión antes de recuperar una contraseña"
+                    return@setOnClickListener
+                }
+                val url = serverUrl.text.toString().trim()
+                CommercialPanel(this@MainActivity, CustomerApi(url), null) {
+                    customerToken == null && serverUrl.text.toString().trim() == url
+                }.setupPassword()
+            }
+        })
+        layout.addView(Button(this).apply {
+            text = "Mis flotas y plan de servicio"
+            setOnClickListener {
+                val token = customerToken
+                if(token == null) { customerStatus.text = "Inicia sesión primero"; return@setOnClickListener }
+                val url = serverUrl.text.toString().trim()
+                CommercialPanel(this@MainActivity, CustomerApi(url), token) {
+                    customerToken == token && serverUrl.text.toString().trim() == url
+                }.myPlan()
+            }
+        })
+
         layout.addView(Button(this).apply { text = "Entrar y consultar mis vehículos"; setOnClickListener {
             val url = serverUrl.text.toString().trim()
             val mail = email.text.toString().trim()
