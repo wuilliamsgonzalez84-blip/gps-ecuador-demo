@@ -51,7 +51,7 @@ const server=net.createServer(socket=>{
           for(const record of records){
             if(!record.valid)continue;
             const result=await c.query('INSERT INTO teltonika_received(device_id,record_digest) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING device_id',[deviceId,record.digest]);
-            if(result.rowCount){await c.query('INSERT INTO positions(vehicle_id,latitude,longitude,recorded_at,speed_kmh,heading_degrees) VALUES($1,$2,$3,$4,$5,$6)',[d.rows[0].vehicle_id,record.latitude,record.longitude,record.recordedAt,record.speedKmh,record.headingDegrees]);
+            if(result.rowCount){await c.query('INSERT INTO positions(vehicle_id,latitude,longitude,recorded_at,speed_kmh,heading_degrees,ignition_on,movement_detected,external_mv,internal_mv) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[d.rows[0].vehicle_id,record.latitude,record.longitude,record.recordedAt,record.speedKmh,record.headingDegrees,record.ignitionOn,record.movementDetected,record.externalMv,record.internalMv]);
               await recordFreshGps(c,deviceId,record);
               await evaluateVehicleAlerts(c,d.rows[0].vehicle_id,record);
             }

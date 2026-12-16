@@ -13,13 +13,13 @@ Actualizado: 16 de diciembre de 2026. Este documento define el alcance de desarr
 - Mantenimiento: odómetro o distancia estimada etiquetada, intervalo en km/fecha, recordatorios con parámetros por vehículo, historial de servicio; no inventar kilometraje del hardware.
 
 ## Fase 3 - administración y comercialización
-- Admin: crear/invitar clientes sin contraseñas compartidas, activar/suspender, registrar IMEI del dispositivo bajo autorización, asignar/revocar vehículo, administrar flotas, auditoría de cambios; únicamente rol admin verificado en servidor. El panel existente es de consulta, no CRUD.
+- Admin: crear/invitar clientes sin contraseñas compartidas, activar/suspender, registrar IMEI del dispositivo bajo autorización, asignar/revocar vehículo, administrar flotas, auditoría de cambios; únicamente rol admin verificado en servidor. El panel de desarrollo incluye operaciones de gestión restringidas al administrador; verificar en teléfonos y entorno de pruebas.
 - Flotas: cliente empresarial con administradores delegados y vehículos asignados, aislamiento por organización, permisos mínimos, usuarios individuales.
 - Planes, mensualidades y facturación: registrar estado del servicio, fecha de renovación y cobro mediante proveedor de pago, sin guardar datos de tarjeta; no cortar el servicio de forma insegura ni habilitar cobros sin aprobación. Revisar obligaciones y condiciones aplicables antes del lanzamiento.
 
 ## Fase 4 - mejoras adicionales aprobadas
-- [ ] Detección de encendido y apagado del motor, usando señal de ignición válida del dispositivo. No inferir encendido por movimiento.
-- [ ] Alerta de desconexión o batería baja, cuando la telemetría de alimentación del FMC920 esté disponible; distinguir ausencia de reportes de un corte confirmado.
+- [ ] Señal de ignición: lectura y visualización del último reporte implementadas; pendientes alertas de transición y verificación de hardware. No equivale necesariamente al motor girando.
+- [ ] Alimentación y batería: lectura y visualización implementadas; pendientes umbrales, alertas y pruebas físicas. Distinguir ausencia de reportes de corte confirmado.
 - [ ] Detección de movimiento no autorizado: modo vigilancia voluntario, reglas por vehículo, confirmación de eventos y margen frente a error GPS.
 - [ ] Alerta de posible remolque: movimiento mientras el motor está apagado solo cuando ambos datos sean fiables; validar con hardware y evitar falsos positivos.
 - [ ] Compartir ubicación temporal mediante enlace privado con caducidad, revocación, token de alta entropía, alcance limitado a un vehículo y consentimiento explícito. No exponer historial ni enlaces públicos permanentes.
@@ -31,10 +31,11 @@ Actualizado: 16 de diciembre de 2026. Este documento define el alcance de desarr
 - [x] Geocercas con selector en mapa, alertas de velocidad y ausencia/recuperación de reportes, bandeja privada.
 - [x] Mantenimiento por fecha/odómetro manual, estadísticas por período y PDF con trazado esquemático.
 - [ ] Push y preferencias/silencio; pendiente configuración y entrega real a dos dispositivos.
-- [ ] Recuperación de contraseñas, gestión de clientes/dispositivos, flotas empresariales y mensualidades; pendientes de desarrollo.
+- [x] Gestión comercial inicial: clientes, códigos de recuperación de un uso, asignación de vehículos, registro GPS, flotas agrupadas por cuenta, auditoría y planes/mensualidades manuales. Backend y compilación Android exitosos.
+- [ ] Envío automático de activación/recuperación, límites adicionales de intentos, organizaciones multiusuario con permisos delegados y proveedor de cobro real.
 - [ ] Modo claro/oscuro, inglés, navegación y pruebas de accesibilidad; pendientes.
 - [ ] Verificación física e instalación de mejoras en servidor; rama no fusionada ni desplegada.
-CI Backend checks #49772854262 y Compilar GPS Ecuador Android #49772854134 concluyeron correctamente. No equivale a prueba física del dispositivo ni a publicación.
+CI Backend checks #49773472716 y Compilar GPS Ecuador Android #49773696253 concluyeron correctamente para los cambios comerciales. La ampliación I/O tiene pruebas sintéticas locales; requiere CI y validación física. No equivale a prueba física del dispositivo ni a publicación.
 
 ## Criterios de lanzamiento
 - Teltonika FMC920 LATAM + SIM Hologram probados con equipo real: registrar IMEI de modo privado, activar SIM, configurar APN y transporte seguro, validar recepción, reconexión y posición persistida; no abrir receptor innecesariamente.

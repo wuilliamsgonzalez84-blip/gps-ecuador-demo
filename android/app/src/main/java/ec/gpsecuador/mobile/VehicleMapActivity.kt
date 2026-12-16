@@ -68,7 +68,11 @@ class VehicleMapActivity : Activity() {
                         .put("name", point.optString("name", "Vehículo"))
                         .put("recordedAt", point.optString("recordedAt", ""))
                         .put("speedKmh", point.opt("speedKmh") ?: JSONObject.NULL)
-                        .put("headingDegrees", point.opt("headingDegrees") ?: JSONObject.NULL))
+                        .put("headingDegrees", point.opt("headingDegrees") ?: JSONObject.NULL)
+                            .put("ignitionOn", point.opt("ignitionOn") ?: JSONObject.NULL)
+                            .put("movementDetected", point.opt("movementDetected") ?: JSONObject.NULL)
+                            .put("externalMv", point.opt("externalMv") ?: JSONObject.NULL)
+                            .put("internalMv", point.opt("internalMv") ?: JSONObject.NULL))
                 }
             } catch (_: Exception) { }
         }
@@ -166,7 +170,11 @@ class VehicleMapActivity : Activity() {
                             .put("latitude", lat).put("longitude", lon)
                             .put("recordedAt", p.optString("recordedAt", ""))
                             .put("speedKmh", p.opt("speedKmh") ?: JSONObject.NULL)
-                            .put("headingDegrees", p.opt("headingDegrees") ?: JSONObject.NULL))
+                            .put("headingDegrees", p.opt("headingDegrees") ?: JSONObject.NULL)
+                            .put("ignitionOn", p.opt("ignitionOn") ?: JSONObject.NULL)
+                            .put("movementDetected", p.opt("movementDetected") ?: JSONObject.NULL)
+                            .put("externalMv", p.opt("externalMv") ?: JSONObject.NULL)
+                            .put("internalMv", p.opt("internalMv") ?: JSONObject.NULL))
                     }
                     runOnUiThread {
                         if (isDestroyed || isFinishing) return@runOnUiThread
@@ -376,6 +384,14 @@ class VehicleMapActivity : Activity() {
                   const heading = document.createElement('div');
                   heading.textContent = headingLabel(p.headingDegrees);
                   label.appendChild(heading);
+                  const io = document.createElement('div');
+                  const boolLabel = v => typeof v === 'boolean' ? (v ? 'Sí' : 'No') : 'No disponible';
+                  const voltLabel = v => typeof v === 'number' && Number.isFinite(v) && v >= 0 ? (v/1000).toFixed(2)+' V' : 'No disponible';
+                  io.textContent = 'Último reporte · Ignición: '+boolLabel(p.ignitionOn)+' · Sensor de movimiento: '+boolLabel(p.movementDetected);
+                  label.appendChild(io);
+                  const power = document.createElement('div');
+                  power.textContent = 'Alimentación: '+voltLabel(p.externalMv)+' · Batería GPS: '+voltLabel(p.internalMv);
+                  label.appendChild(power);
                   L.circleMarker([lat,lon],{radius:10,color:seen.color,fillColor:seen.color,fillOpacity:0.85})
                     .addTo(positionLayer).bindPopup(label);
                   bounds.push([lat,lon]);

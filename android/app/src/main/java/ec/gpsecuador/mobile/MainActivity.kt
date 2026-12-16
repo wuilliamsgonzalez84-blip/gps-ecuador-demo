@@ -275,7 +275,11 @@ class MainActivity : Activity() {
                             .put("latitude", lat).put("longitude", lon)
                             .put("recordedAt", p.optString("recordedAt", ""))
                             .put("speedKmh", p.opt("speedKmh") ?: org.json.JSONObject.NULL)
-                            .put("headingDegrees", p.opt("headingDegrees") ?: org.json.JSONObject.NULL))
+                            .put("headingDegrees", p.opt("headingDegrees") ?: org.json.JSONObject.NULL)
+                            .put("ignitionOn", p.opt("ignitionOn") ?: org.json.JSONObject.NULL)
+                            .put("movementDetected", p.opt("movementDetected") ?: org.json.JSONObject.NULL)
+                            .put("externalMv", p.opt("externalMv") ?: org.json.JSONObject.NULL)
+                            .put("internalMv", p.opt("internalMv") ?: org.json.JSONObject.NULL))
                     }
                     runOnUiThread {
                         if (customerToken != token) return@runOnUiThread
