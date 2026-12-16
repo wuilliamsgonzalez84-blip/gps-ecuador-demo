@@ -2,6 +2,15 @@
 set -euo pipefail
 src=$(cd "$(dirname "$0")" && pwd)
 node --check "$src/customer-routes.cjs"
+runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador <<'SQL'
+BEGIN;
+CREATE OR REPLACE FUNCTION public.gps_admin_device_count(actor bigint) RETURNS bigint LANGUAGE SQL SECURITY DEFINER SET search_path=pg_catalog,public AS $func$
+  SELECT count(*) FROM public.devices WHERE active AND EXISTS (SELECT 1 FROM public.customer_accounts WHERE id=actor AND active AND role='admin')
+$func$;
+REVOKE ALL ON FUNCTION public.gps_admin_device_count(bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.gps_admin_device_count(bigint) TO gps_customer;
+COMMIT;
+SQL
 site=/var/www/gps-ecuador-public
 install -d -m 755 "$site"
 install -m 644 "$src/public-home.html" "$site/index.html"
