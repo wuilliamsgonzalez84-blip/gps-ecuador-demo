@@ -40,6 +40,36 @@ class MainActivity : Activity() {
         layout.addView(password)
         customerStatus = TextView(this).apply { text = "Sin sesión iniciada" }
         layout.addView(customerStatus)
+        val adminButton = Button(this).apply {
+            text = "Panel de administrador"
+            visibility = android.view.View.GONE
+            setOnClickListener {
+                val token = customerToken ?: return@setOnClickListener
+                isEnabled = false
+                Thread {
+                    try {
+                        val api = CustomerApi(serverUrl.text.toString().trim())
+                        val stats = api.adminSummary(token)
+                        val list = api.adminAccounts(token).optJSONArray("accounts")
+                        val detail = StringBuilder()
+                        detail.append("Cuentas activas: ${stats.optInt("accounts")}\n")
+                        detail.append("Vehículos: ${stats.optInt("vehicles")}\n")
+                        detail.append("Dispositivos activos: ${stats.optInt("devices")}\n")
+                        detail.append("Posiciones: ${stats.optInt("positions")}\n\n")
+                        for (i in 0 until (list?.length() ?: 0)) {
+                            val item = list?.optJSONObject(i) ?: continue
+                            detail.append(item.optString("email")).append(" · ").append(item.optString("role")).append(if (item.optBoolean("active")) " · activa" else " · suspendida").append("\n")
+                        }
+                        runOnUiThread {
+                            if (customerToken == token) android.app.AlertDialog.Builder(this@MainActivity).setTitle("Panel de administrador").setMessage(detail.toString()).setPositiveButton("Cerrar", null).show()
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread { customerStatus.text = "No se pudo consultar el panel: ${e.message}" }
+                    } finally { runOnUiThread { isEnabled = true } }
+                }.start()
+            }
+        }
+        layout.addView(adminButton)
         layout.addView(Button(this).apply { text = "Entrar y consultar mis vehículos"; setOnClickListener {
             val url = serverUrl.text.toString().trim()
             val mail = email.text.toString().trim()
@@ -52,14 +82,16 @@ class MainActivity : Activity() {
                     val token = api.login(mail, secret)
                     val vehicles = api.vehicles(token).optJSONArray("vehicles")
                     val positions = api.positions(token).optJSONArray("positions")
+                    val role = api.role(token)
                     customerToken = token
-                    runOnUiThread { password.text.clear(); customerStatus.text = "Sesión iniciada. Vehículos autorizados: ${vehicles?.length() ?: 0}. Posiciones disponibles: ${positions?.length() ?: 0}." }
+                    runOnUiThread { adminButton.visibility = if (role == "admin") android.view.View.VISIBLE else android.view.View.GONE; password.text.clear(); customerStatus.text = "Sesión iniciada. Vehículos autorizados: ${vehicles?.length() ?: 0}. Posiciones disponibles: ${positions?.length() ?: 0}." }
                 } catch (e: Exception) { runOnUiThread { customerStatus.text = "No se pudo conectar: ${e.message}" } }
             }.start()
         } })
         layout.addView(Button(this).apply { text = "Cerrar sesión privada"; setOnClickListener {
             val token = customerToken
             customerToken = null
+            adminButton.visibility = android.view.View.GONE
             pendingRemoteVehicleId = null
             pendingRemoteUrl = null
             stopService(Intent(this@MainActivity, LocationService::class.java))
@@ -234,7 +266,9 @@ class MainActivity : Activity() {
                 .setPositiveButton("Borrar") { _, _ -> LocationHistory.clear(this@MainActivity); history.text = LocationHistory.summary(this@MainActivity) }
                 .show()
         } })
-        setContentView(layout)
+        layout.addView(Button(this).apply { text = "Política de privacidad"; setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://api.gpsecuadorpro.com/privacy.html"))) } })
+        layout.addView(Button(this).apply { text = "Solicitar eliminación de cuenta"; setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://api.gpsecuadorpro.com/delete-account.html"))) } })
+        setContentView(android.widget.ScrollView(this).apply { isFillViewport = true; addView(layout) })
     }
     override fun onResume() {
         super.onResume()
