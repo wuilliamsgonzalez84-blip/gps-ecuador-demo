@@ -8,6 +8,7 @@ node "$src/tests/teltonika-codec-test.cjs"
 node --check "$src/teltonika-receiver.cjs"
 runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador < "$src/sql/position-telemetry.sql"
 runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador < "$src/sql/vehicle-alerts.sql"
+runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador < "$src/sql/signal-alerts.sql"
 if ! id gps_receiver >/dev/null 2>&1; then useradd --system --no-create-home --shell /usr/sbin/nologin gps_receiver; fi
 runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador <<'SQL'
 SELECT 'CREATE ROLE gps_receiver LOGIN' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='gps_receiver')\gexec
@@ -20,6 +21,7 @@ CREATE TABLE IF NOT EXISTS teltonika_received (
 GRANT CONNECT ON DATABASE gps_ecuador TO gps_receiver;
 GRANT USAGE ON SCHEMA public TO gps_receiver;
 GRANT SELECT ON devices TO gps_receiver;
+GRANT UPDATE(last_fresh_fix_at,last_fresh_report_at,last_fresh_vehicle_id) ON devices TO gps_receiver;
 GRANT INSERT, SELECT ON teltonika_received TO gps_receiver;
 GRANT INSERT ON positions TO gps_receiver;
 GRANT SELECT (id,active) ON public.customer_accounts TO gps_receiver;
@@ -32,7 +34,7 @@ GRANT USAGE, SELECT ON SEQUENCE positions_id_seq TO gps_receiver;
 SQL
 install -d -m 755 /opt/gps-ecuador/receiver/tests /opt/gps-ecuador/receiver/lib
 install -m 644 "$src/teltonika-codec.cjs" "$src/teltonika-receiver.cjs" /opt/gps-ecuador/receiver/
-install -m 644 "$src/lib/alert-engine.cjs" "$src/lib/alert-store.cjs" /opt/gps-ecuador/receiver/lib/
+install -m 644 "$src/lib/alert-engine.cjs" "$src/lib/alert-store.cjs" "$src/lib/signal-monitor.cjs" /opt/gps-ecuador/receiver/lib/
 install -m 644 "$src/tests/receiver-local-smoke.cjs" /opt/gps-ecuador/receiver/tests/
 test -e /opt/gps-ecuador/receiver/node_modules || ln -s /opt/gps-ecuador/customer-api/node_modules /opt/gps-ecuador/receiver/node_modules
 cat > /etc/systemd/system/gps-teltonika.service <<'UNIT'

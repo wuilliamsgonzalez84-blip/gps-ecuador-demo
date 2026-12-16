@@ -31,7 +31,7 @@ test('records older than the rule or delayed beyond the limit cannot initialize 
 });
 test('rule validation rejects malformed inputs and ignores injected ownership',()=>{
  const speed={vehicleId:1,name:' Speed ',kind:'speed',enabled:true,limitKmh:80,customerId:999};
- assert.deepEqual(validateRule(speed),{vehicleId:1,name:'Speed',kind:'speed',enabled:true,latitude:null,longitude:null,radiusMeters:null,limitKmh:80});
+ assert.deepEqual(validateRule(speed),{vehicleId:1,name:'Speed',kind:'speed',enabled:true,latitude:null,longitude:null,radiusMeters:null,limitKmh:80,silenceMinutes:null});
  assert.equal(validateRule({...speed,vehicleId:'1'}),null);
  assert.equal(validateRule({...speed,limitKmh:201}),null);
  assert.equal(validateRule({...speed,kind:'geofence',latitude:91,longitude:0,radiusMeters:100}),null);

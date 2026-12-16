@@ -8,7 +8,7 @@ async function evaluateVehicleAlerts(client,vehicleId,position,now=Date.now()){
  const {rows}=await client.query(
    `SELECT r.id,r.kind,r.latitude,r.longitude,r.radius_meters,r.limit_kmh,r.state,r.configured_at
      FROM public.vehicle_alert_rules r JOIN public.customer_accounts a ON a.id=r.customer_id
-     WHERE r.vehicle_id=$1 AND r.enabled AND a.active
+     WHERE r.vehicle_id=$1 AND r.enabled AND a.active AND r.kind IN ('speed','geofence')
      ORDER BY r.id FOR UPDATE OF r`,[vehicleId]);
  let created=0;
  for(const r of rows){

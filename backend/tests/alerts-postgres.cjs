@@ -8,13 +8,14 @@ const express=require('express');
 const {Pool}=require('pg');
 const routes=require('../customer-routes.cjs');
 const {evaluateVehicleAlerts}=require('../lib/alert-store.cjs');
+const {recordFreshGps,scanSignalAlerts}=require('../lib/signal-monitor.cjs');
 if(process.env.PGDATABASE!=='gps_alerts_test'||process.env.GPS_DISPOSABLE_DB!=='yes')throw Error('Disposable test DB required');
 const root=new Pool();
 const customer=new Pool({options:'-c role=gps_customer'});
 const receiver=new Pool({options:'-c role=gps_receiver'});
 let server;
 async function main(){
- for(const filename of ['restore-base.sql','customer-accounts.sql','position-telemetry.sql','vehicle-alerts.sql','vehicle-alerts.sql']){
+ for(const filename of ['restore-base.sql','customer-accounts.sql','position-telemetry.sql','vehicle-alerts.sql','vehicle-alerts.sql','signal-alerts.sql','signal-alerts.sql']){
    await root.query(fs.readFileSync(path.join(__dirname,'../sql',filename),'utf8'));
  }
  await root.query(`
@@ -27,6 +28,8 @@ async function main(){
    GRANT UPDATE(read_at) ON vehicle_alert_events TO gps_customer;
    GRANT USAGE,SELECT ON SEQUENCE vehicle_alert_rules_id_seq TO gps_customer;
    GRANT SELECT(id,active) ON customer_accounts TO gps_receiver;
+   GRANT SELECT ON devices TO gps_receiver;
+   GRANT UPDATE(last_fresh_fix_at,last_fresh_report_at,last_fresh_vehicle_id) ON devices TO gps_receiver;
    GRANT SELECT ON vehicle_alert_rules TO gps_receiver;
    GRANT UPDATE(state) ON vehicle_alert_rules TO gps_receiver;
    GRANT INSERT ON vehicle_alert_events TO gps_receiver;
@@ -75,6 +78,26 @@ async function main(){
  assert.equal((await request('/alert-rules/'+rid,0,'PUT',{...rule,enabled:false})).status,200);
  await feed(6,50);await feed(7,50);await feed(8,90);await feed(9,90);
  assert.equal((await request('/alerts')).body.alerts.length,1);
+ const signal={vehicleId:Number(vehicles[0].id),name:'Sin reportes',kind:'signal',silenceMinutes:5,enabled:true};
+ assert.equal((await request('/alert-rules',1,'POST',signal)).status,403);
+ const sig=await request('/alert-rules',0,'POST',signal);
+ assert.equal(sig.status,201);assert.equal(sig.body.silenceMinutes,5);
+ const d=await root.query("INSERT INTO devices(vehicle_id,imei) VALUES($1,'000000000000001') RETURNING id",[vehicles[0].id]);
+ const device=d.rows[0].id;
+ const now=Date.now()+1000;
+ assert.equal(await scanSignalAlerts(receiver,now+600000),0);
+ assert.equal(await recordFreshGps(receiver,device,{valid:true,recordedAt:new Date(now)},now),true);
+ assert.equal(await recordFreshGps(receiver,device,{valid:true,recordedAt:new Date(now)},now+1000),false);
+ assert.equal(await scanSignalAlerts(receiver,now+1000),0);
+ assert.equal(await scanSignalAlerts(receiver,now+300000),1);
+ assert.equal(await scanSignalAlerts(receiver,now+330000),0);
+ assert.equal((await request('/alerts',1)).body.alerts.length,0);
+ assert.equal((await request('/alerts')).body.alerts[0].kind,'gps_report_missing');
+ const resumed=now+340000;
+ assert.equal(await recordFreshGps(receiver,device,{valid:true,recordedAt:new Date(resumed)},resumed),true);
+ assert.equal(await scanSignalAlerts(receiver,resumed),1);
+ assert.equal((await request('/alerts')).body.alerts[0].kind,'gps_report_restored');
+ assert.equal((await request('/alerts',1)).body.alerts.length,0);
  await root.query('DELETE FROM customer_vehicle_access WHERE customer_id=$1 AND vehicle_id=$2',[accounts[0].id,vehicles[0].id]);
  assert.equal((await request('/alert-rules')).body.rules.length,0);
  assert.equal((await request('/alerts')).body.alerts.length,0);

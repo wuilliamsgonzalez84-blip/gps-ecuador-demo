@@ -1,0 +1,25 @@
+-- Idempotent upgrade from the first vehicle-alerts migration.
+BEGIN;
+ALTER TABLE public.devices
+ ADD COLUMN IF NOT EXISTS last_fresh_fix_at TIMESTAMPTZ,
+ ADD COLUMN IF NOT EXISTS last_fresh_report_at TIMESTAMPTZ,
+ ADD COLUMN IF NOT EXISTS last_fresh_vehicle_id BIGINT;
+ALTER TABLE public.vehicle_alert_rules ADD COLUMN IF NOT EXISTS silence_minutes INTEGER;
+ALTER TABLE public.vehicle_alert_rules
+ DROP CONSTRAINT IF EXISTS vehicle_alert_rules_kind_check,
+ DROP CONSTRAINT IF EXISTS vehicle_alert_rules_check,
+ DROP CONSTRAINT IF EXISTS vehicle_alert_rule_parameters_check;
+ALTER TABLE public.vehicle_alert_rules
+ ADD CONSTRAINT vehicle_alert_rules_kind_check CHECK (kind IN ('geofence','speed','signal')),
+ ADD CONSTRAINT vehicle_alert_rule_parameters_check CHECK (
+ (kind='geofence' AND latitude IS NOT NULL AND latitude BETWEEN -90 AND 90 AND longitude IS NOT NULL AND longitude BETWEEN -180 AND 180
+  AND radius_meters IS NOT NULL AND radius_meters BETWEEN 100 AND 50000 AND limit_kmh IS NULL AND silence_minutes IS NULL)
+ OR (kind='speed' AND latitude IS NULL AND longitude IS NULL AND radius_meters IS NULL AND limit_kmh IS NOT NULL AND limit_kmh BETWEEN 10 AND 200 AND silence_minutes IS NULL)
+ OR (kind='signal' AND latitude IS NULL AND longitude IS NULL AND radius_meters IS NULL AND limit_kmh IS NULL
+  AND silence_minutes IS NOT NULL AND silence_minutes BETWEEN 5 AND 1440)
+ );
+ALTER TABLE public.vehicle_alert_events DROP CONSTRAINT IF EXISTS vehicle_alert_events_kind_check;
+ALTER TABLE public.vehicle_alert_events ADD CONSTRAINT vehicle_alert_events_kind_check
+ CHECK (kind IN ('geofence_enter','geofence_exit','speed_exceeded','gps_report_missing','gps_report_restored'));
+CREATE INDEX IF NOT EXISTS vehicle_alert_signal_rules_idx ON public.vehicle_alert_rules(id) WHERE kind='signal' AND enabled;
+COMMIT;
