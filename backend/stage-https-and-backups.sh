@@ -36,6 +36,7 @@ api.gpsecuadorpro.com {
 CADDY
 cat > /etc/caddy/Caddyfile <<'CADDY'
 http://127.0.0.1:8180 {
+    bind 127.0.0.1
     reverse_proxy 127.0.0.1:8091
 }
 CADDY
