@@ -33,7 +33,7 @@ function createCustomerRoutes(db){
   function adminOnly(req,res,next){if(req.customerRole!=='admin')return res.status(403).json({error:'Forbidden'});next()}
   router.get('/admin/summary',adminOnly,async(req,res)=>{
     try{
-      const r=await db.query("SELECT (SELECT count(*) FROM customer_accounts WHERE active) AS accounts,(SELECT count(*) FROM vehicles) AS vehicles,(SELECT count(*) FROM devices WHERE active) AS devices,(SELECT count(*) FROM positions) AS positions");
+      const r=await db.query("SELECT (SELECT count(*) FROM customer_accounts WHERE active) AS accounts,(SELECT count(*) FROM vehicles) AS vehicles,gps_admin_device_count($1) AS devices,(SELECT count(*) FROM positions) AS positions",[req.customerId]);
       const row=r.rows[0];res.json({accounts:Number(row.accounts),vehicles:Number(row.vehicles),devices:Number(row.devices),positions:Number(row.positions)});
     }catch(e){console.error('Admin summary error',e.code);res.status(503).json({error:'Service unavailable'})}
   });
