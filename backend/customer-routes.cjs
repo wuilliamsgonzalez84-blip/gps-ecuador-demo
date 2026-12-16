@@ -4,6 +4,7 @@ const crypto=require('node:crypto');
 const {mountAlertRoutes}=require('./alert-routes.cjs');
 const {mountVehicleServiceRoutes}=require('./vehicle-service-routes.cjs');
 const {mountSetupRoute,mountCommercialRoutes}=require('./commercial-routes.cjs');
+const {mountPublicShareRoutes,mountPrivateShareRoutes}=require('./share-routes.cjs');
 const {promisify}=require('node:util');
 const scrypt=promisify(crypto.scrypt);
 const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
@@ -12,6 +13,7 @@ function createCustomerRoutes(db){
   const router=express.Router();
   router.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('X-Content-Type-Options','nosniff');next()});
   mountSetupRoute(router,db);
+  mountPublicShareRoutes(router,db);
   router.post('/login',express.json({limit:'4kb'}),async(req,res)=>{
     const {email,password}=req.body||{};
     if(typeof email!=='string'||email.length>254||typeof password!=='string'||password.length>1024)return res.status(400).json({error:'Invalid credentials'});
@@ -33,6 +35,7 @@ function createCustomerRoutes(db){
     }catch(e){console.error('Session lookup error',e.code||e.message);res.status(503).json({error:'Service unavailable'})}
   }
   router.use(auth);
+  mountPrivateShareRoutes(router,db);
   mountAlertRoutes(router,db);
   mountVehicleServiceRoutes(router,db);
   mountCommercialRoutes(router,db);

@@ -79,6 +79,7 @@ function mountCommercialRoutes(router,db){
   const i=param(req.params.id),active=req.body?.active;if(!i||typeof active!=='boolean')fail(400,'Invalid status');
   await customer(c,i);await c.query("UPDATE public.customer_accounts SET active=$2 WHERE id=$1 AND role='customer'",[i,active]);
   if(!active){await c.query('UPDATE public.customer_sessions SET revoked_at=now() WHERE customer_id=$1 AND revoked_at IS NULL',[i]);await c.query('UPDATE public.customer_setup_tokens SET consumed_at=now() WHERE customer_id=$1 AND consumed_at IS NULL',[i]);}
+  if(!active)await c.query('DELETE FROM public.vehicle_location_shares WHERE customer_id=$1',[i]);
   await audit(c,req.customerId,active?'customer_activate':'customer_suspend',i);return {};
  }));
  router.post('/admin/vehicles',json,adminWrite(async(c,req)=>{

@@ -34,7 +34,7 @@ class VehicleToolsPanel(private val activity: Activity, private val api: Custome
     fun open() {
         if(!active()) return
         AlertDialog.Builder(activity).setTitle("Vehículos, mantenimiento y reportes")
-            .setItems(arrayOf("Recordatorios de mantenimiento","Estadísticas y PDF","Personalizar vehículo")) { _,i -> when(i) { 0 -> maintenance(); 1 -> chooseReport(); else -> customizeVehicle() } }
+            .setItems(arrayOf("Recordatorios de mantenimiento","Estadísticas y PDF","Personalizar vehículo","Compartir ubicación temporal")) { _,i -> when(i) { 0 -> maintenance(); 1 -> chooseReport(); 2 -> customizeVehicle(); else -> sharing() } }
             .setNegativeButton("Cerrar",null).show()
     }
     private fun chooseVehicle(vehicles: List<JSONObject>, choose: (JSONObject)->Unit) {
@@ -42,6 +42,48 @@ class VehicleToolsPanel(private val activity: Activity, private val api: Custome
         AlertDialog.Builder(activity).setTitle("Selecciona un vehículo")
             .setItems(vehicles.map { it.optString("name") }.toTypedArray()) { _,i -> choose(vehicles[i]) }
             .setNegativeButton("Cerrar",null).show()
+    }
+    private fun sharing() {
+        if(!active()) return
+        AlertDialog.Builder(activity).setTitle("Compartir ubicación temporal")
+            .setItems(arrayOf("Crear enlace privado","Ver y revocar enlaces activos")) { _,index ->
+                if(index==0) load({rows(api.vehicles(token),"vehicles").filter{it.optBoolean("canCustomize")}}) { vehicles ->
+                    chooseVehicle(vehicles) { v ->
+                        val minutes=listOf(15,60,240)
+                        AlertDialog.Builder(activity).setTitle("Duración del enlace")
+                            .setItems(arrayOf("15 minutos","1 hora","4 horas")) { _,i ->
+                                AlertDialog.Builder(activity).setTitle("Confirmar acceso temporal")
+                                    .setMessage("Cualquier persona que reciba el enlace podrá consultar la última ubicación de ${v.optString("name")} durante ${minutes[i]} minutos, sin iniciar sesión. No compartirá historial ni otros vehículos. Puedes revocarlo antes. Comparte solo con personas de confianza.")
+                                    .setNegativeButton("Cancelar",null).setPositiveButton("Crear enlace") { _,_ ->
+                                        load({api.createLocationShare(token,v.getLong("id"),minutes[i])}) { result ->
+                                            val url=api.sharedLocationUrl(result.getString("token"))
+                                            if(active()) {
+                                                val send=android.content.Intent(android.content.Intent.ACTION_SEND).apply {type="text/plain";putExtra(android.content.Intent.EXTRA_TEXT,url)}
+                                                activity.startActivity(android.content.Intent.createChooser(send,"Compartir ubicación"))
+                                            }
+                                        }
+                                    }.show()
+                            }.setNegativeButton("Cancelar",null).show()
+                    }
+                } else showShares()
+            }.setNegativeButton("Cerrar",null).show()
+    }
+    private fun showShares() {
+        load({Pair(rows(api.locationShares(token),"shares"),rows(api.vehicles(token),"vehicles"))}) { (shares,vehicles) ->
+            if(shares.isEmpty()){message("No hay enlaces activos.");return@load}
+            val names=vehicles.associate{it.optLong("id") to it.optString("name")}
+            val formatter=DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(ZoneId.systemDefault())
+            val labels=shares.map { sh ->
+                val expiry=try{formatter.format(Instant.parse(sh.optString("expiresAt")))}catch(_:Exception){sh.optString("expiresAt")}
+                "${names[sh.optLong("vehicleId")] ?: "Vehículo autorizado"} · vence $expiry"
+            }.toTypedArray()
+            AlertDialog.Builder(activity).setTitle("Enlaces activos · selecciona para revocar").setItems(labels) { _,i ->
+                AlertDialog.Builder(activity).setTitle("Revocar enlace").setMessage("La persona ya no podrá consultar nuevas posiciones con ese enlace.")
+                    .setNegativeButton("Cancelar",null).setPositiveButton("Revocar") { _,_ ->
+                        load({api.revokeLocationShare(token,shares[i].getLong("id"))}) { message("Enlace revocado.") }
+                    }.show()
+            }.setNegativeButton("Cerrar",null).show()
+        }
     }
     private fun customizeVehicle() {
         load({rows(api.vehicles(token),"vehicles").filter{it.optBoolean("canCustomize")}}) { vehicles ->

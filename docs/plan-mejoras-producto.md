@@ -19,11 +19,11 @@ Actualizado: 16 de diciembre de 2026. Este documento define el alcance de desarr
 
 ## Fase 4 - mejoras adicionales aprobadas
 - [ ] Señal de ignición: lectura y visualización del último reporte implementadas; alertas de transición implementadas, CI exitoso, pendiente verificación de hardware. No equivale necesariamente al motor girando.
-- [ ] Alimentación y batería: lectura, visualización, alertas de baja alimentación externa y batería interna con umbral configurable, y recuperación implementadas; pruebas sintéticas locales exitosas, CI y pruebas físicas pendientes. Distinguir ausencia de reportes de corte confirmado.
+- [ ] Alimentación y batería: lectura, visualización, alertas de baja alimentación externa y batería interna con umbral configurable, y recuperación implementadas; CI Backend #49774816045 y Android #49774816019 exitosos, pruebas físicas pendientes. Distinguir ausencia de reportes de corte confirmado.
 - [ ] Vigilancia de movimiento: regla opt-in por vehículo, confirmación con dos muestras del sensor. CI exitoso; falta validar falsos positivos con hardware.
 - [ ] Posible remolque: regla opt-in con ignición desactivada y movimiento confirmado. CI exitoso; falta validar señales/falsos positivos con hardware. No confirma robo ni remolque.
-- [ ] Compartir ubicación temporal mediante enlace privado con caducidad, revocación, token de alta entropía, alcance limitado a un vehículo y consentimiento explícito. No exponer historial ni enlaces públicos permanentes.
-- [ ] Personalización de iconos (auto, camioneta, moto, camión) y nombre privado por asignación de cuenta: código implementado, CI y revisión visual en teléfono pendientes.
+- [ ] Compartir ubicación temporal: código de enlaces privados con consentimiento, caducidad 15/60/240 minutos, revocación y token hash, solo última ubicación de un vehículo. Pruebas locales de regresión aprobadas; CI de integración, navegador HTTPS y teléfono pendientes.
+- [ ] Personalización de iconos (auto, camioneta, moto, camión) y nombre privado por asignación de cuenta: código implementado, CI Backend #49774998806 y Android #49774998757 exitosos; revisión visual en teléfono pendiente.
 - [x] Estadísticas del período (24 h, 7 días, 30 días): estimación de distancia, velocidad reportada, tiempo de movimiento y tramos sin datos. Código y CI exitosos; falta prueba en teléfonos y hardware real. Añadir desglose por día/semana/mes de calendario si se necesita.
  
 ## Estado acumulado de la rama de desarrollo
@@ -35,7 +35,7 @@ Actualizado: 16 de diciembre de 2026. Este documento define el alcance de desarr
 - [ ] Envío automático de activación/recuperación, límites adicionales de intentos, organizaciones multiusuario con permisos delegados y proveedor de cobro real.
 - [ ] Modo claro/oscuro, inglés, navegación y pruebas de accesibilidad; pendientes.
 - [ ] Verificación física e instalación de mejoras en servidor; rama no fusionada ni desplegada.
-CI Backend checks #49773472716 y Compilar GPS Ecuador Android #49773696253 concluyeron correctamente para los cambios comerciales. La ampliación I/O de ignición, vigilancia y posible remolque pasó Backend checks #49774283144 y Android #49774283063; falta validación física. Las nuevas alertas de voltaje requieren CI y prueba física. No equivale a prueba física del dispositivo ni a publicación.
+CI Backend checks #49773472716 y Compilar GPS Ecuador Android #49773696253 concluyeron correctamente para los cambios comerciales. La ampliación I/O de ignición, vigilancia y posible remolque pasó Backend checks #49774283144 y Android #49774283063; falta validación física. Las alertas de voltaje pasaron CI Backend #49774816045 y Android #49774816019; falta prueba física. No equivale a prueba física del dispositivo ni a publicación.
 
 ## Criterios de lanzamiento
 - Teltonika FMC920 LATAM + SIM Hologram probados con equipo real: registrar IMEI de modo privado, activar SIM, configurar APN y transporte seguro, validar recepción, reconexión y posición persistida; no abrir receptor innecesariamente.

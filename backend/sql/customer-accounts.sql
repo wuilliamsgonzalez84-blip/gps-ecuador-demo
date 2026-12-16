@@ -25,4 +25,14 @@ CREATE TABLE IF NOT EXISTS customer_sessions (
  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS customer_sessions_customer_id_idx ON customer_sessions(customer_id);
+CREATE TABLE IF NOT EXISTS vehicle_location_shares (
+ id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ customer_id BIGINT NOT NULL,
+ vehicle_id BIGINT NOT NULL,
+ token_hash CHAR(64) NOT NULL UNIQUE CHECK (token_hash ~ '^[a-f0-9]{64}$'),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ expires_at TIMESTAMPTZ NOT NULL CHECK (expires_at>created_at AND expires_at<=created_at+interval '4 hours'),
+ FOREIGN KEY (customer_id,vehicle_id) REFERENCES customer_vehicle_access(customer_id,vehicle_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS location_shares_customer_idx ON vehicle_location_shares(customer_id,expires_at);
 COMMIT;

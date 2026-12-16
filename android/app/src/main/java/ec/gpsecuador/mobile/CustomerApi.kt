@@ -41,6 +41,14 @@ class CustomerApi(private val baseUrl: String) {
     fun vehicles(token: String): JSONObject = request("/api/customer/vehicles", token = token)
     fun saveVehiclePreferences(token: String, id: Long, name: String?, icon: String): JSONObject =
         request("/api/customer/vehicles/$id/preferences", "PUT", JSONObject().put("name", name ?: JSONObject.NULL).put("icon", icon), token)
+    fun locationShares(token: String): JSONObject = request("/api/customer/location-shares", token = token)
+    fun createLocationShare(token: String, id: Long, minutes: Int): JSONObject =
+        request("/api/customer/location-shares", "POST", JSONObject().put("vehicleId",id).put("minutes",minutes).put("consent",true),token)
+    fun revokeLocationShare(token: String, id: Long) { request("/api/customer/location-shares/$id","DELETE",token=token) }
+    fun sharedLocationUrl(shareToken: String): String {
+        require(shareToken.matches(Regex("[a-f0-9]{64}")))
+        return baseUrl.trimEnd('/')+"/api/customer/share#"+shareToken
+    }
     fun positions(token: String): JSONObject = request("/api/customer/positions", token = token)
     fun sendPhonePosition(token: String, vehicleId: Int, latitude: Double, longitude: Double, recordedAt: String): JSONObject =
         request("/api/customer/phone-position", "POST", JSONObject().put("vehicleId", vehicleId).put("latitude", latitude).put("longitude", longitude).put("recordedAt", recordedAt), token)

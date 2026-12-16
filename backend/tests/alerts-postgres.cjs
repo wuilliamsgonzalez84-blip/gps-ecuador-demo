@@ -32,6 +32,8 @@ async function main(){
    GRANT INSERT(name) ON vehicles TO gps_customer;
    GRANT INSERT,DELETE ON customer_vehicle_access TO gps_customer;
    GRANT UPDATE(display_name,map_icon) ON customer_vehicle_access TO gps_customer;
+   GRANT SELECT,INSERT,DELETE ON public.vehicle_location_shares TO gps_customer;
+   GRANT USAGE,SELECT ON SEQUENCE public.vehicle_location_shares_id_seq TO gps_customer;
    GRANT SELECT(id,vehicle_id,imei,active) ON devices TO gps_customer;
    GRANT INSERT(vehicle_id,imei,active) ON devices TO gps_customer;
    GRANT UPDATE(active,last_fresh_fix_at,last_fresh_report_at,last_fresh_vehicle_id) ON devices TO gps_customer;
@@ -86,6 +88,42 @@ async function main(){
  assert.equal((await request(prefPath,1,'PUT',{name:null,icon:'default'})).status,404);
  assert.equal((await request(prefPath,0,'PUT',{name:null,icon:'default'})).status,204);
  assert.equal((await request('/vehicles',0)).body.vehicles[0].name,'Fixture one');
+ // Shared location: exact latest point only, token digest at rest, consent, limits and cancellation.
+ const vehicleId=Number(vehicles[0].id);
+ const payload={vehicleId,minutes:15,consent:true};
+ assert.equal((await request('/location-shares',null,'POST',payload)).status,401);
+ assert.equal((await request('/location-shares',1,'POST',payload)).status,404);
+ assert.equal((await request('/location-shares',0,'POST',{...payload,consent:false})).status,400);
+ assert.equal((await request('/location-shares',0,'POST',{...payload,minutes:999})).status,400);
+ const sharePage=await fetch(url+'/share');
+ assert.equal(sharePage.status,200);assert.match(sharePage.headers.get('content-security-policy'),/frame-ancestors 'none'/);
+ assert.match(await sharePage.text(),/location.hash/);
+ const shared=await request('/location-shares',0,'POST',payload);assert.equal(shared.status,201);
+ assert.match(shared.body.token,/^[a-f0-9]{64}$/);
+ const storedShare=(await root.query('SELECT token_hash FROM vehicle_location_shares WHERE id=$1',[shared.body.id])).rows[0];
+ assert.equal(storedShare.token_hash,crypto.createHash('sha256').update(shared.body.token).digest('hex'));
+ assert.equal((await request('/location-shares',1)).body.shares.length,0);
+ assert.equal((await request('/location-shares',0)).body.shares[0].token,undefined);
+ assert.equal((await request('/share/lookup',null,'POST',{token:'a'.repeat(64)})).status,404);
+ const lookup=()=>request('/share/lookup',null,'POST',{token:shared.body.token});
+ assert.equal((await lookup()).body.position,null);
+ const point=(await root.query('INSERT INTO positions(vehicle_id,latitude,longitude,recorded_at) VALUES($1,1.25,-2.5,now()) RETURNING id',[vehicleId])).rows[0].id;
+ const data=(await lookup()).body;
+ assert.deepEqual(Object.keys(data).sort(),['expiresAt','position']);
+ assert.equal(data.position.latitude,1.25);assert.equal(data.position.longitude,-2.5);
+ await root.query('DELETE FROM positions WHERE id=$1',[point]);
+ assert.equal((await request('/location-shares/'+shared.body.id,1,'DELETE')).status,404);
+ assert.equal((await request('/location-shares/'+shared.body.id,0,'DELETE')).status,204);
+ assert.equal((await lookup()).status,404);
+ const exp=await request('/location-shares',0,'POST',payload);
+ await root.query("UPDATE vehicle_location_shares SET created_at=now()-interval '2 hours',expires_at=now()-interval '1 hour' WHERE id=$1",[exp.body.id]);
+ assert.equal((await request('/share/lookup',null,'POST',{token:exp.body.token})).status,404);
+ const openShares=[];
+ for(let j=0;j<5;j++){const sh=await request('/location-shares',0,'POST',payload);assert.equal(sh.status,201);openShares.push(sh.body);}
+ assert.equal((await request('/location-shares',0,'POST',payload)).status,409);
+ for(const sh of openShares)assert.equal((await request('/location-shares/'+sh.id,0,'DELETE')).status,204);
+ const revokedShare=await request('/location-shares',0,'POST',payload);
+ assert.equal(revokedShare.status,201);
  const rule={vehicleId:Number(vehicles[0].id),name:'Límite',kind:'speed',limitKmh:80,enabled:true};
  assert.equal((await request('/alert-rules',null)).status,401);
  assert.equal((await request('/alert-rules',1,'POST',rule)).status,403);
@@ -162,6 +200,7 @@ async function main(){
  const summary=await request(query);assert.equal(summary.status,200);assert.equal(summary.body.distanceKm,0.11);assert.equal(summary.body.notOdometer,true);
  await root.query('DELETE FROM customer_vehicle_access WHERE customer_id=$1 AND vehicle_id=$2',[accounts[0].id,vehicles[0].id]);
  assert.equal((await request('/alert-rules')).body.rules.length,0);
+ assert.equal((await request('/share/lookup',null,'POST',{token:revokedShare.body.token})).status,404);
  assert.equal((await request('/maintenance')).body.items.length,0);
  assert.equal((await request('/alerts')).body.alerts.length,0);
  // Commercial management, activation and recovery against real PostgreSQL roles.
