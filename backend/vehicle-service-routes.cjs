@@ -1,6 +1,6 @@
 'use strict';
 const express=require('express');
-const {tripStats}=require('./lib/trip-stats.cjs');
+const {tripStats,tripDetails,dayFormatter}=require('./lib/trip-stats.cjs');
 const id=x=>typeof x==='number'&&Number.isSafeInteger(x)&&x>0;
 const param=x=>typeof x==='string'&&/^\d{1,15}$/.test(x)&&id(Number(x))?Number(x):null;
 function dateOnly(x){
@@ -34,14 +34,17 @@ function mountVehicleServiceRoutes(router,db){
   const vehicle=param(req.query.vehicleId),from=Date.parse(req.query.from),to=Date.parse(req.query.to);
   if(!vehicle||typeof req.query.from!=='string'||typeof req.query.to!=='string'||!/^\d{4}-\d{2}-\d{2}T/.test(req.query.from)||!/^\d{4}-\d{2}-\d{2}T/.test(req.query.to)||
     !Number.isFinite(from)||!Number.isFinite(to)||to<=from||to-from>31*86400000)return res.status(400).json({error:'Invalid range'});
-  const r=await db.query(`SELECT p.latitude,p.longitude,p.recorded_at,p.speed_kmh FROM public.positions p
+  const formatter=dayFormatter(req.query.tz===undefined?'UTC':req.query.tz);
+  if(!formatter)return res.status(400).json({error:'Invalid time zone'});
+  const r=await db.query(`SELECT p.latitude,p.longitude,p.recorded_at,p.speed_kmh,p.ignition_on,p.movement_detected,p.external_mv,p.internal_mv FROM public.positions p
     JOIN public.customer_vehicle_access a ON a.vehicle_id=p.vehicle_id
     WHERE a.customer_id=$1 AND p.vehicle_id=$2 AND p.recorded_at>=$3 AND p.recorded_at<$4
     ORDER BY p.recorded_at,p.id LIMIT 10001`,[req.customerId,vehicle,new Date(from),new Date(to)]);
   // Empty response is indistinguishable from an unauthorized vehicle, no metadata leak.
   const access=await db.query('SELECT 1 FROM public.customer_vehicle_access WHERE customer_id=$1 AND vehicle_id=$2',[req.customerId,vehicle]);
   if(!access.rowCount)return res.status(404).json({error:'Vehicle not found'});
-  res.json({vehicleId:vehicle,from:new Date(from),to:new Date(to),...tripStats(r.rows.slice(0,10000),r.rows.length>10000)});
+  const truncated=r.rows.length>10000,points=r.rows.slice(0,10000);
+  res.json({vehicleId:vehicle,from:new Date(from),to:new Date(to),...tripStats(points,truncated),...tripDetails(points,truncated,formatter)});
  }));
  router.get('/maintenance',safe(async(req,res)=>{
   const r=await db.query('SELECT '+columns+' FROM public.vehicle_maintenance WHERE customer_id=$1 ORDER BY (completed_at IS NOT NULL),id DESC LIMIT 500',[req.customerId]);

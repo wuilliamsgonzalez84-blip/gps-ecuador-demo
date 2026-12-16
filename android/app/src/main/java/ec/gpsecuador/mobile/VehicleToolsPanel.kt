@@ -34,7 +34,14 @@ class VehicleToolsPanel(private val activity: Activity, private val api: Custome
     fun open() {
         if(!active()) return
         AlertDialog.Builder(activity).setTitle(tr("Vehículos, mantenimiento y reportes"))
-            .setItems(arrayOf(tr("Recordatorios de mantenimiento"),tr("Estadísticas y PDF"),tr("Personalizar vehículo"),tr("Compartir ubicación temporal"))) { _,i -> when(i) { 0 -> maintenance(); 1 -> chooseReport(); 2 -> customizeVehicle(); else -> sharing() } }
+            .setItems(arrayOf(tr("Recordatorios de mantenimiento"),tr("Estadísticas y PDF"),
+                bi("Viajes automáticos y actividad diaria","Automatic trips and daily activity"),
+                bi("Comparar períodos","Compare periods"),bi("Diagnóstico de reportes GPS","GPS report diagnostics"),
+                bi("Agenda de documentos","Document reminders"),tr("Personalizar vehículo"),tr("Compartir ubicación temporal"),
+                bi("Guía de primeros pasos","Getting started"))) { _,i -> when(i) {
+                0 -> maintenance(); 1 -> chooseReport(); 2 -> chooseActivity(false); 3 -> chooseActivity(true)
+                4 -> diagnostic(); 5 -> documentReminder(); 6 -> customizeVehicle(); 7 -> sharing(); else -> setupGuide()
+            } }
             .setNegativeButton(tr("Cerrar"),null).show()
     }
     private fun chooseVehicle(vehicles: List<JSONObject>, choose: (JSONObject)->Unit) {
@@ -109,6 +116,139 @@ class VehicleToolsPanel(private val activity: Activity, private val api: Custome
                 dialog.show()
             }
         }
+    }
+
+    private fun dateTime(value:String):String = try {
+        DateTimeFormatter.ofPattern("dd/MM HH:mm").withZone(ZoneId.systemDefault()).format(Instant.parse(value))
+    } catch(_:Exception) { tr("No disponible") }
+    private fun km(value:Double) = String.format(Locale.US,"%.2f km",value)
+    private fun minutes(seconds:Long) = "${seconds/60} min"
+    private fun showText(title:String, lines:List<String>, back:(()->Unit)?=null) {
+        if(!active())return
+        val content=TextView(activity).apply { text=lines.joinToString("\n\n");textSize=15f;setPadding(32,20,32,20) }
+        val dialog=AlertDialog.Builder(activity).setTitle(title).setView(ScrollView(activity).apply{addView(content)})
+            .setNegativeButton(tr("Cerrar"),null)
+        if(back!=null)dialog.setPositiveButton(tr("Volver")){_,_->back()}
+        dialog.show()
+    }
+    private fun chooseActivity(compare:Boolean) {
+        load({rows(api.vehicles(token),"vehicles")}) { vehicles ->
+            chooseVehicle(vehicles) { v ->
+                AlertDialog.Builder(activity).setTitle(tr("Período del reporte")).setItems(arrayOf(tr("Últimas 24 horas"),tr("Últimos 7 días"),tr("Últimos 30 días"))) { _,i ->
+                    val days=listOf(1L,7L,30L)[i]
+                    val end=Instant.now();val start=end.minus(days,ChronoUnit.DAYS)
+                    load({
+                        val recent=api.tripSummary(token,v.getLong("id"),start.toString(),end.toString())
+                        val previous=if(compare)api.tripSummary(token,v.getLong("id"),start.minus(days,ChronoUnit.DAYS).toString(),start.toString()) else null
+                        Pair(recent,previous)
+                    }) { (recent,previous) ->
+                        if(!recent.has("daily")||(previous!=null&&!previous.has("daily"))){
+                            message(bi("Esta función requiere la actualización del servidor.","This feature requires the server update."))
+                        } else if(previous!=null) comparePeriods(v.optString("name"),recent,previous) else activityDetails(v.optString("name"),recent)
+                    }
+                }.setNegativeButton(tr("Cancelar"),null).show()
+            }
+        }
+    }
+    private fun quality(summary:JSONObject):String {
+        val start=runCatching{Instant.parse(summary.getString("from"))}.getOrNull()
+        val end=runCatching{Instant.parse(summary.getString("to"))}.getOrNull()
+        val period=if(start!=null&&end!=null)java.time.Duration.between(start,end).seconds else 0L
+        val connected=summary.optLong("connectedSeconds")
+        val coverage=if(period>0)(100.0*connected/period).coerceIn(0.0,100.0) else 0.0
+        return bi("Tiempo con tramos observados: ${String.format(Locale.US,"%.1f",coverage)}% · saltos omitidos: ${summary.optInt("gaps")}",
+            "Time covered by observed segments: ${String.format(Locale.US,"%.1f",coverage)}% · skipped gaps: ${summary.optInt("gaps")}")
+    }
+    private fun comparePeriods(name:String,current:JSONObject,previous:JSONObject) {
+        fun section(label:String,s:JSONObject):String {
+            val data=if(s.optLong("connectedSeconds")>0)
+                "${km(s.optDouble("distanceKm"))} · ${minutes(s.optLong("movingSeconds"))} · ${bi("viajes detectados","detected trips")}: ${s.optInt("tripCount")}"
+                else bi("Sin tramos suficientes para calcular.","Insufficient segments to estimate.")
+            return "$label\n${dateTime(s.optString("from"))} – ${dateTime(s.optString("to"))}\n$data\n${quality(s)}"
+        }
+        val lines=mutableListOf(section(bi("Período actual","Current period"),current),section(bi("Período anterior","Previous period"),previous))
+        if(current.optLong("connectedSeconds")>0&&previous.optLong("connectedSeconds")>0)
+            lines.add(bi("Diferencia de distancia observada: ","Difference in observed distance: ")+km(current.optDouble("distanceKm")-previous.optDouble("distanceKm")))
+        lines.add(bi("Son estimaciones de los datos recibidos, no odómetro. Los períodos con diferente cobertura no son directamente comparables.","Estimates from received data, not odometer values. Periods with different coverage are not directly comparable."))
+        if(current.optBoolean("detailsPartial")||previous.optBoolean("detailsPartial"))lines.add(bi("Límite de posiciones alcanzado; reduce el período.","Position limit reached; select a shorter period."))
+        showText(bi("Comparación · $name","Comparison · $name"),lines)
+    }
+    private fun activityDetails(name:String,s:JSONObject) {
+        val daily=rows(s,"daily");val trips=rows(s,"trips")
+        AlertDialog.Builder(activity).setTitle(bi("Actividad · $name","Activity · $name"))
+            .setMessage(bi("Viajes detectados: ${s.optInt("tripCount")}\n${quality(s)}","Detected trips: ${s.optInt("tripCount")}\n${quality(s)}"))
+            .setNegativeButton(tr("Cerrar"),null)
+            .setNeutralButton(bi("Por día","By day")){_,_->
+                val lines=mutableListOf(bi("Zona horaria: ${s.optString("timeZone")}","Time zone: ${s.optString("timeZone")}"))
+                if(daily.isEmpty()) lines.add(bi("No se recibieron posiciones en este período.","No positions received in this period."))
+                daily.asReversed().forEach { d ->
+                    val distance=if(d.optLong("connectedSeconds")>0)km(d.optDouble("distanceKm")) else tr("No disponible")
+                    lines.add("${d.optString("date")} · $distance\n${bi("Movimiento","Movement")}: ${minutes(d.optLong("movingSeconds"))} · ${bi("posiciones","positions")}: ${d.optInt("points")}")
+                }
+                lines.add(bi("Los tramos se atribuyen al día local de inicio. Los días sin registros no significan cero kilómetros.","Segments are assigned to their local start day. Missing days do not mean zero kilometers."))
+                if(s.optBoolean("detailsPartial"))lines.add(bi("Límite alcanzado; consulta un período menor.","Limit reached; query a shorter period."))
+                showText(bi("Actividad diaria · $name","Daily activity · $name"),lines){activityDetails(name,s)}
+            }
+            .setPositiveButton(bi("Viajes","Trips")){_,_->
+                val lines=mutableListOf<String>()
+                if(trips.isEmpty())lines.add(bi("No se detectaron viajes con suficientes muestras de movimiento.","No trips identified with sufficient motion samples."))
+                trips.asReversed().forEach { t ->
+                    val partial=if(t.optBoolean("partial"))bi(" · límites parciales"," · partial boundaries") else ""
+                    lines.add("${dateTime(t.optString("startAt"))} – ${dateTime(t.optString("endAt"))}$partial\n${km(t.optDouble("distanceKm"))} · ${bi("movimiento","movement")}: ${minutes(t.optLong("movingSeconds"))}")
+                }
+                if(s.optBoolean("tripsLimited")||s.optBoolean("detailsPartial"))lines.add(bi("Listado limitado; selecciona un período menor.","Limited list; select a shorter period."))
+                lines.add(bi("Viajes estimados mediante posiciones consecutivas; los saltos de señal no se unen.","Trips estimated from consecutive positions; signal gaps are not joined."))
+                showText(bi("Bitácora · $name","Trip log · $name"),lines){activityDetails(name,s)}
+            }.show()
+    }
+    private fun diagnostic() {
+        load({rows(api.vehicles(token),"vehicles")}) { vehicles ->
+            chooseVehicle(vehicles) { v ->
+                val now=Instant.now()
+                load({api.tripSummary(token,v.getLong("id"),now.minus(1,ChronoUnit.DAYS).toString(),now.toString())}) { s ->
+                    if(!s.has("latestReport")){message(bi("Esta función requiere la actualización del servidor.","This feature requires the server update."));return@load}
+                    val last=s.optJSONObject("latestReport")
+                    val lines=mutableListOf<String>()
+                    val age=last?.let{runCatching{java.time.Duration.between(Instant.parse(it.getString("recordedAt")),Instant.now()).seconds}.getOrNull()}
+                    val limited=s.optBoolean("detailsPartial")
+                    lines.add(when {
+                        limited -> bi("Consulta limitada: no es posible verificar el último reporte.","Limited query: unable to verify the latest report.")
+                        age==null -> bi("Sin posiciones válidas en las últimas 24 horas.","No valid positions in the last 24 hours.")
+                        age<0 -> bi("Hora del reporte inconsistente.","Inconsistent report timestamp.")
+                        age<=120 -> bi("Reporte reciente · hace ${age}s","Recent report · ${age}s ago")
+                        else -> bi("Reporte desactualizado · hace ${minutes(age)}","Stale report · ${minutes(age)} ago")
+                    })
+                    lines.add(bi("Últimas 24 horas: ${s.optInt("points")} posiciones válidas.","Last 24 hours: ${s.optInt("points")} valid positions.")+"\n"+quality(s))
+                    if(last!=null&&!limited){
+                        lines.add(bi("Fecha del reporte: ","Report time: ")+dateTime(last.optString("recordedAt")))
+                        fun flag(key:String)=if(last.isNull(key))tr("No disponible") else if(last.optBoolean(key))bi("Sí","Yes") else "No"
+                        fun voltage(key:String)=if(last.isNull(key))tr("No disponible") else String.format(Locale.US,"%.2f V",last.optInt(key)/1000.0)
+                        lines.add(bi("Encendido: ","Ignition: ")+flag("ignitionOn")+"\n"+bi("Movimiento: ","Movement: ")+flag("movementDetected")+"\n"+bi("Alimentación externa: ","External power: ")+voltage("externalMv")+"\n"+bi("Batería interna GPS: ","GPS internal battery: ")+voltage("internalMv"))
+                    }
+                    lines.add(bi("El estado refleja reportes recibidos, no mide directamente cobertura celular. Si faltan reportes, verifica alimentación, SIM y configuración con el instalador.","Status reflects received reports, not direct cellular coverage. If reports are missing, check power, SIM and configuration with the installer."))
+                    showText(bi("Diagnóstico · ${v.optString("name")}","Diagnostics · ${v.optString("name")}"),lines)
+                }
+            }
+        }
+    }
+    private fun documentReminder() {
+        load({rows(api.vehicles(token),"vehicles")}) { vehicles ->
+            chooseVehicle(vehicles) { v ->
+                val types=arrayOf(bi("Matrícula / registro","Registration"),bi("Seguro del vehículo","Vehicle insurance"),bi("Revisión técnica","Vehicle inspection"),bi("Otro documento","Other document"))
+                AlertDialog.Builder(activity).setTitle(bi("Tipo de documento","Document type")).setItems(types){_,i->
+                    editMaintenance(v.getLong("id"),null,types[i],true)
+                }.setNegativeButton(tr("Cancelar"),null).show()
+            }
+        }
+    }
+    private fun setupGuide() {
+        showText(bi("Primeros pasos","Getting started"),listOf(
+            bi("1. Solicita acceso a tu vehículo. Solo aparecerán los vehículos autorizados para tu cuenta.","1. Request vehicle access. Only authorized vehicles appear in your account."),
+            bi("2. Confirma con el instalador que el equipo GPS y la SIM están configurados. Abre Diagnóstico para comprobar reportes.","2. Confirm tracker and SIM configuration with your installer. Open Diagnostics to check reports."),
+            bi("3. Revisa el mapa y el historial. Si no hay reportes recientes, no asumas que el vehículo está en la última ubicación.","3. Review the map and history. If reports are stale, do not assume the vehicle is at its last location."),
+            bi("4. Configura tus alertas y recordatorios; prueba los avisos antes de depender de ellos.","4. Configure alerts and reminders; test notifications before relying on them."),
+            bi("5. Protege tu cuenta y comparte ubicaciones solamente con personas autorizadas.","5. Protect your account and share locations only with authorized people.")
+        ))
     }
     private fun chooseReport() {
         load({rows(api.vehicles(token),"vehicles")}) { vehicles ->
@@ -208,7 +348,7 @@ class VehicleToolsPanel(private val activity: Activity, private val api: Custome
             dlg.setPositiveButton(tr("Nuevo")){_,_->chooseVehicle(vehicles){v->editMaintenance(v.getLong("id"),null)}}.setNegativeButton(tr("Cerrar"),null).show()
         }
     }
-    private fun editMaintenance(vehicle:Long,item:JSONObject?) {
+    private fun editMaintenance(vehicle:Long,item:JSONObject?, preset:String?=null, document:Boolean=false) {
         val body=LinearLayout(activity).apply{orientation=LinearLayout.VERTICAL;setPadding(32,12,32,12)}
         fun field(label:String,key:String,number:Boolean=false):EditText{
             body.addView(TextView(activity).apply{text=label})
@@ -217,11 +357,13 @@ class VehicleToolsPanel(private val activity: Activity, private val api: Custome
                 setSingleLine(true);setText(if(item==null||item.isNull(key)) "" else item.optString(key));body.addView(this)
             }
         }
-        val name=field(tr("Servicio (ej. cambio de aceite)"),"name")
-        val due=field(tr("Fecha objetivo (AAAA-MM-DD, opcional)"),"dueDate")
+        val name=field(if(document)bi("Documento","Document") else tr("Servicio (ej. cambio de aceite)"),"name")
+        if(item==null&&preset!=null)name.setText(preset)
+        val due=field(if(document)bi("Fecha de vencimiento (AAAA-MM-DD)","Expiration date (YYYY-MM-DD)") else tr("Fecha objetivo (AAAA-MM-DD, opcional)"),"dueDate")
         val km=field(tr("Odómetro objetivo (km, opcional)"),"dueOdometerKm",true)
         val currentKm=field(tr("Odómetro actual indicado por el usuario (km)"),"currentOdometerKm",true)
         val note=field(tr("Notas"),"note")
+        if(document){km.visibility=android.view.View.GONE;currentKm.visibility=android.view.View.GONE;body.getChildAt(4).visibility=android.view.View.GONE;body.getChildAt(6).visibility=android.view.View.GONE}
         val d=AlertDialog.Builder(activity).setTitle(bi("Mantenimiento · vehículo $vehicle","Maintenance · vehicle $vehicle")).setView(ScrollView(activity).apply{addView(body)})
             .setNegativeButton(tr("Cancelar"),null).setPositiveButton(tr("Guardar"),null).create()
         d.setOnShowListener{
@@ -229,6 +371,7 @@ class VehicleToolsPanel(private val activity: Activity, private val api: Custome
                 val label=name.text.toString().trim();val dt=due.text.toString().trim()
                 val k=km.text.toString().trim();val c=currentKm.text.toString().trim()
                 if(label.isEmpty()||label.length>80){name.error=tr("Nombre requerido");return@setOnClickListener}
+                if(document&&dt.isEmpty()){due.error=bi("Indica la fecha de vencimiento","Enter the expiration date");return@setOnClickListener}
                 if(dt.isEmpty()&&k.isEmpty()){due.error=tr("Indica fecha o kilometraje");return@setOnClickListener}
                 if(dt.isNotEmpty()&&runCatching{java.time.LocalDate.parse(dt)}.isFailure){due.error=tr("Fecha inválida");return@setOnClickListener}
                 if(k.isNotEmpty()&&k.toIntOrNull()?.let{it in 0..9999999}!=true){km.error=tr("Kilometraje inválido");return@setOnClickListener}

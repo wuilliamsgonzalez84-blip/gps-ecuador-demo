@@ -79,8 +79,8 @@ class CustomerApi(private val baseUrl: String) {
     fun markAlertRead(token: String, id: Long) {
         request("/api/customer/alerts/$id/read", "POST", token = token)
     }
-    fun tripSummary(token: String, vehicleId: Long, from: String, to: String): JSONObject =
-        request("/api/customer/trip-summary?vehicleId=$vehicleId&from=${URLEncoder.encode(from, "UTF-8")}&to=${URLEncoder.encode(to, "UTF-8")}", token = token)
+    fun tripSummary(token: String, vehicleId: Long, from: String, to: String, zone: String = java.util.TimeZone.getDefault().id.let { if (it.startsWith("GMT+") || it.startsWith("GMT-") || it.startsWith("+") || it.startsWith("-")) "UTC" else it }): JSONObject =
+        request("/api/customer/trip-summary?vehicleId=$vehicleId&from=${URLEncoder.encode(from, "UTF-8")}&to=${URLEncoder.encode(to, "UTF-8")}&tz=${URLEncoder.encode(zone, "UTF-8")}", token = token)
     fun maintenance(token: String): JSONObject = request("/api/customer/maintenance", token = token)
     fun saveMaintenance(token: String, item: JSONObject, id: Long? = null): JSONObject =
         if (id == null) request("/api/customer/maintenance", "POST", item, token)
