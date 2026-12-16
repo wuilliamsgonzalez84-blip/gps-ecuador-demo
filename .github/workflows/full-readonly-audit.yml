@@ -1,0 +1,94 @@
+name: GPS Ecuador - auditoria integral solo lectura
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/full-readonly-audit.yml']
+permissions:
+  contents: read
+jobs:
+  full-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verificar servicios, red, datos, copias y HTTPS
+        env:
+          SSH_KEY: ${{ secrets.GPS_VULTR_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          export KEY_PATH="$key"
+          python3 - <<'PY'
+          import os, re, base64
+          from pathlib import Path
+          raw = os.environ["SSH_KEY"].strip().lstrip("\ufeff")
+          raw = raw.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\r", "")
+          if not raw: raise SystemExit("Falta el secreto SSH existente")
+          if raw[:1] in ("'", '"') and raw[-1:] == raw[:1]:
+              raw = raw[1:-1].strip()
+          if "-----BEGIN " not in raw:
+              raw = base64.b64decode(re.sub(r"\s+", "", raw), validate=True).decode("ascii")
+          m = re.fullmatch(r"\s*-----BEGIN (OPENSSH PRIVATE KEY|RSA PRIVATE KEY|EC PRIVATE KEY|PRIVATE KEY)-----\s*(.*?)\s*-----END \1-----\s*", raw, re.S)
+          if not m: raise SystemExit("Formato de clave no admitido")
+          kind, body = m.groups()
+          body = re.sub(r"\s+", "", body)
+          base64.b64decode(body, validate=True)
+          Path(os.environ["KEY_PATH"]).write_text("-----BEGIN "+kind+"-----\n"+"\n".join(body[i:i+64] for i in range(0,len(body),64))+"\n-----END "+kind+"-----\n")
+          PY
+          ssh-keygen -y -P '' -f "$key" >/dev/null
+          hostfile=$(mktemp)
+          trap 'rm -f "$key" "$hostfile"' EXIT
+          ssh-keyscan -T 10 -t ed25519 64.176.222.144 2>/dev/null > "$hostfile"
+          test -s "$hostfile"
+          actual=$(ssh-keygen -lf "$hostfile" -E sha256 | awk '{print $2}')
+          test "$actual" = 'SHA256:WUWpEGhaFCAhwUPo70AUTMGx3QpcYWvWxAiuf7C+17I' || { echo 'Huella no coincide; acceso cancelado'; exit 1; }
+          echo '=== Public DNS ==='
+          getent ahostsv4 api.gpsecuadorpro.com | awk '$2=="STREAM"{print $1}' | sort -u
+          if command -v dig >/dev/null; then
+            echo 'APEX_A'; dig +short A gpsecuadorpro.com
+            echo 'WWW_CNAME'; dig +short CNAME www.gpsecuadorpro.com
+            echo 'MAIL_MX'; dig +short MX gpsecuadorpro.com
+            echo 'DMARC_PRESENT'; test -n "$(dig +short TXT _dmarc.gpsecuadorpro.com)" && echo yes || echo no
+            echo 'SPF_PRESENT'; dig +short TXT gpsecuadorpro.com | grep -qi 'v=spf1' && echo yes || echo no
+          fi
+          ssh -i "$key" -o UserKnownHostsFile="$hostfile" -o StrictHostKeyChecking=yes -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=12 root@64.176.222.144 'bash -se' <<'REMOTE'
+          set -euo pipefail
+          echo '=== Services ==='
+          for svc in postgresql gps-customer-api gps-teltonika caddy gps-ecuador-backup.timer; do echo "$svc $(systemctl is-active "$svc" || true) $(systemctl is-enabled "$svc" 2>/dev/null || true)"; done
+          echo '=== Listener exposure ==='
+          ss -lnt | grep -E ':(22|80|443|3000|5027|5028|8091|5432)[[:space:]]' || true
+          echo '=== Capacity ==='
+          df -h / | tail -1
+          free -m | grep -E '^(Mem|Swap):'
+          if command -v ufw >/dev/null; then ufw status | grep -E '^Status:|^(22|80|443|5027|5028|5432|8091|3000)/' || true; fi
+          echo '=== PostgreSQL aggregate counts (no identities) ==='
+          runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador -At <<'SQL'
+          BEGIN READ ONLY;
+          SELECT 'ACCOUNTS=' || count(*) FROM customer_accounts;
+          SELECT 'ACTIVE_ADMIN=' || count(*) FROM customer_accounts WHERE active AND role='admin';
+          SELECT 'ACTIVE_CUSTOMER=' || count(*) FROM customer_accounts WHERE active AND role='customer';
+          SELECT 'CUSTOMER_VEHICLE_ASSIGNMENTS=' || count(*) FROM customer_vehicle_access x JOIN customer_accounts a ON x.customer_id=a.id WHERE a.role='customer';
+          SELECT 'VEHICLES=' || count(*) FROM vehicles;
+          SELECT 'DEVICES=' || count(*) FROM devices;
+          SELECT 'ACTIVE_DEVICES=' || count(*) FROM devices WHERE active;
+          SELECT 'POSITIONS=' || count(*) FROM positions;
+          COMMIT;
+          SQL
+          echo '=== Backup ==='
+          latest=$(find /var/backups/gps-ecuador -maxdepth 1 -type f -name 'gps_ecuador-*.dump' -printf '%T@ %p\n' | sort -nr | head -1 | cut -d' ' -f2-)
+          if [ -n "$latest" ]; then stat -c 'LATEST_BACKUP=%y SIZE_BYTES=%s MODE=%a' "$latest"; if pg_restore --list "$latest" >/dev/null; then echo BACKUP_CATALOG_VALID; fi; else echo NO_LOCAL_BACKUP; fi
+          echo '=== Current service source checks ==='
+          node --check /opt/gps-ecuador/customer-api/customer-routes.cjs
+          grep -q "ca.role=" /opt/gps-ecuador/customer-api/customer-routes.cjs && echo ADMIN_ROLE_QUERY_PRESENT
+          REMOTE
+          echo '=== Internet HTTPS ==='
+          curl --connect-timeout 10 --max-time 20 -fsS https://api.gpsecuadorpro.com/api/health; echo
+          for path in vehicles positions history me; do code=$(curl --connect-timeout 10 --max-time 20 -sS -o /dev/null -w '%{http_code}' "https://api.gpsecuadorpro.com/api/customer/$path"); echo "ANONYMOUS_$path=$code"; done
+          echo "HTTP_REDIRECT=$(curl --connect-timeout 10 --max-time 20 -sS -o /dev/null -w '%{http_code}' http://api.gpsecuadorpro.com/api/health)"
+          echo | openssl s_client -servername api.gpsecuadorpro.com -connect api.gpsecuadorpro.com:443 2>/dev/null | openssl x509 -noout -issuer -dates
+          for port in 5027 5028 5432 8091; do if timeout 3 bash -c ">/dev/tcp/64.176.222.144/$port" 2>/dev/null; then echo "PUBLIC_TCP_$port=reachable"; else echo "PUBLIC_TCP_$port=not_reachable"; fi; done
