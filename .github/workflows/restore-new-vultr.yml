@@ -1,9 +1,6 @@
 name: GPS Ecuador - restaurar base y API privada
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/restore-new-vultr.yml']
 permissions:
   contents: read
 jobs:
@@ -50,4 +47,4 @@ jobs:
           bash -n backend/restore-new-vps.sh
           echo "Repository GPS receiver source filenames:"
           git ls-files | grep -Ei 'teltonika|receiver|codec|avl' | head -40 || true
-          tar -C backend -cf - restore-new-vps.sh package.json customer-server.cjs customer-routes.cjs sql/restore-base.sql sql/customer-accounts.sql | ssh -i "$key" -o UserKnownHostsFile="$hostfile" -o StrictHostKeyChecking=yes -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=12 root@64.176.222.144 'set -eu; stage=$(mktemp -d); trap "rm -rf \"$stage\"" EXIT; tar -xf - -C "$stage"; bash "$stage/restore-new-vps.sh"'
+          tar -C backend -cf - restore-new-vps.sh package.json customer-server.cjs customer-routes.cjs sql/restore-base.sql sql/customer-accounts.sql sql/position-telemetry.sql | ssh -i "$key" -o UserKnownHostsFile="$hostfile" -o StrictHostKeyChecking=yes -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=12 root@64.176.222.144 'set -eu; stage=$(mktemp -d); trap "rm -rf \"$stage\"" EXIT; tar -xf - -C "$stage"; bash "$stage/restore-new-vps.sh"'

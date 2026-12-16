@@ -241,7 +241,8 @@ class MainActivity : Activity() {
                         markers.put(org.json.JSONObject().put("id", id).put("name", names[id])
                             .put("latitude", lat).put("longitude", lon)
                             .put("recordedAt", p.optString("recordedAt", ""))
-                            .put("speedKmh", p.opt("speedKmh") ?: org.json.JSONObject.NULL))
+                            .put("speedKmh", p.opt("speedKmh") ?: org.json.JSONObject.NULL)
+                            .put("headingDegrees", p.opt("headingDegrees") ?: org.json.JSONObject.NULL))
                     }
                     runOnUiThread {
                         if (customerToken != token) return@runOnUiThread

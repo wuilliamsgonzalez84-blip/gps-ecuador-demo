@@ -6,6 +6,7 @@ systemctl is-active --quiet gps-customer-api
 test -d /opt/gps-ecuador/customer-api/node_modules
 node "$src/tests/teltonika-codec-test.cjs"
 node --check "$src/teltonika-receiver.cjs"
+runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador < "$src/sql/position-telemetry.sql"
 if ! id gps_receiver >/dev/null 2>&1; then useradd --system --no-create-home --shell /usr/sbin/nologin gps_receiver; fi
 runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador <<'SQL'
 SELECT 'CREATE ROLE gps_receiver LOGIN' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='gps_receiver')\gexec
@@ -63,7 +64,9 @@ trap cleanup EXIT
 db -q -c "INSERT INTO devices(vehicle_id,imei) VALUES($vid,'$imei')" >/dev/null
 node /opt/gps-ecuador/receiver/tests/receiver-local-smoke.cjs "$imei"
 test "$(db -c "SELECT count(*) FROM positions WHERE vehicle_id=$vid")" = 1
+test "$(db -c "SELECT count(*) FROM positions WHERE vehicle_id=$vid AND speed_kmh=42 AND heading_degrees=135")" = 1
 echo "SYNTHETIC_POSITION_STORED_ONCE"
+echo "SYNTHETIC_TELEMETRY_STORED"
 cleanup
 trap - EXIT
 test "$(db -c "SELECT count(*) FROM positions WHERE vehicle_id=$vid")" = 0

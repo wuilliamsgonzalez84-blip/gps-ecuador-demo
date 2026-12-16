@@ -30,7 +30,7 @@ function decode(frame) {
     const start=p,stamp=time(),priority=u8();
     if(priority>2)throw Error('Invalid priority');
     const longitude=i32()/1e7,latitude=i32()/1e7;
-    skip(4);const satellites=u8();skip(2);
+    skip(2);const angle=u16();const satellites=u8();const speed=u16();
     num();const total=num();let seen=0;
     for(const size of [1,2,4,8]){
       const n=num();seen+=n;skip(n*((wide?2:1)+size));
@@ -41,6 +41,7 @@ function decode(frame) {
     const valid=Number.isSafeInteger(ms)&&ms>=946684800000&&ms<=Date.now()+86400000
       &&Math.abs(latitude)<=90&&Math.abs(longitude)<=180&&satellites>0;
     records.push({latitude,longitude,recordedAt:valid?new Date(ms):null,valid,
+      speedKmh:valid && speed<65535?speed:null, headingDegrees:valid && angle<360?angle:null,
       digest:crypto.createHash('sha256').update(data.subarray(start,p)).digest('hex')});
   }
   if(p!==end)throw Error('Unexpected bytes after records');

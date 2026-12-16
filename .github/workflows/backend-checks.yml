@@ -27,3 +27,9 @@ jobs:
         run: npm run check
       - name: API tests
         run: node --test test/*.test.js
+      - name: Customer permission and Teltonika telemetry checks
+        run: |
+          npm run check:customers
+          node test-customer-routes.cjs
+          node tests/teltonika-codec-test.cjs
+          node --check teltonika-receiver.cjs

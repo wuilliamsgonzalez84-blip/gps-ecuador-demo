@@ -66,3 +66,16 @@ test('old or future telemetry does not count as a recent report',()=>{
  assert.match(ctx.lastSeen('invalid').label,/desconocida/);
  assert.match(ctx.lastSeen(new Date().toISOString()).label,/reciente/);
 });
+
+test('motion and heading require actual current telemetry; zero is a real reading',()=>{
+ const {ctx}=setup();
+ const now=new Date().toISOString(), old='2020-01-01T00:00:00Z';
+ assert.match(ctx.motionLabel(now,0),/Detenido/);
+ assert.match(ctx.motionLabel(now,42),/En movimiento/);
+ assert.match(ctx.motionLabel(now,null),/sin telemetría/);
+ assert.match(ctx.motionLabel(old,42),/desconocido/);
+ assert.match(ctx.headingLabel(0),/N \(0°\)/);
+ assert.match(ctx.headingLabel(135),/SE/);
+ assert.match(ctx.headingLabel(null),/no disponible/);
+ assert.match(ctx.headingLabel(360),/no disponible/);
+});

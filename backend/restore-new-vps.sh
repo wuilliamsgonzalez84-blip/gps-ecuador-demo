@@ -16,6 +16,7 @@ SELECT 'CREATE ROLE gps_customer LOGIN' WHERE NOT EXISTS (SELECT 1 FROM pg_roles
 SQL
 runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador < "$src/sql/restore-base.sql"
 runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador < "$src/sql/customer-accounts.sql"
+runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador < "$src/sql/position-telemetry.sql"
 runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador <<'SQL'
 GRANT CONNECT ON DATABASE gps_ecuador TO gps_customer;
 GRANT USAGE ON SCHEMA public TO gps_customer;

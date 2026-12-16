@@ -67,7 +67,8 @@ class VehicleMapActivity : Activity() {
                         .put("id", point.optInt("id", 0))
                         .put("name", point.optString("name", "Vehículo"))
                         .put("recordedAt", point.optString("recordedAt", ""))
-                        .put("speedKmh", point.opt("speedKmh") ?: JSONObject.NULL))
+                        .put("speedKmh", point.opt("speedKmh") ?: JSONObject.NULL)
+                        .put("headingDegrees", point.opt("headingDegrees") ?: JSONObject.NULL))
                 }
             } catch (_: Exception) { }
         }
@@ -164,7 +165,8 @@ class VehicleMapActivity : Activity() {
                         latest.put(JSONObject().put("id", id).put("name", allowed[id])
                             .put("latitude", lat).put("longitude", lon)
                             .put("recordedAt", p.optString("recordedAt", ""))
-                            .put("speedKmh", p.opt("speedKmh") ?: JSONObject.NULL))
+                            .put("speedKmh", p.opt("speedKmh") ?: JSONObject.NULL)
+                            .put("headingDegrees", p.opt("headingDegrees") ?: JSONObject.NULL))
                     }
                     runOnUiThread {
                         if (isDestroyed || isFinishing) return@runOnUiThread
@@ -335,6 +337,17 @@ class VehicleMapActivity : Activity() {
                   if (replayIndex >= replayPoints.length-1) pauseReplay();
                 }, 900);
               };
+              function motionLabel(recordedAt, speed) {
+                const age = Date.now() - Date.parse(recordedAt);
+                if (!Number.isFinite(age) || age < -120000 || age >= 120000) return 'Movimiento actual: desconocido';
+                if (typeof speed !== 'number' || !Number.isFinite(speed) || speed < 0 || speed >= 65535) return 'Movimiento: sin telemetría';
+                return speed === 0 ? 'Detenido al último reporte' : 'En movimiento al último reporte';
+              }
+              function headingLabel(angle) {
+                if (typeof angle !== 'number' || !Number.isFinite(angle) || angle < 0 || angle >= 360) return 'Rumbo: no disponible';
+                const dirs = ['N','NE','E','SE','S','SO','O','NO'];
+                return 'Rumbo reportado: '+dirs[Math.round(angle/45)%8]+' ('+angle+'°)';
+              }
               function renderPositions(json, fit) {
                 const items = JSON.parse(json);
                 positionLayer.clearLayers();
@@ -357,6 +370,12 @@ class VehicleMapActivity : Activity() {
                   const kmh = Number(p.speedKmh);
                   speed.textContent = p.speedKmh !== null && p.speedKmh !== undefined && Number.isFinite(kmh) && kmh >= 0 ? ('Velocidad reportada: '+kmh.toFixed(1)+' km/h') : 'Velocidad: no disponible';
                   label.appendChild(speed);
+                  const motion = document.createElement('div');
+                  motion.textContent = motionLabel(p.recordedAt,p.speedKmh);
+                  label.appendChild(motion);
+                  const heading = document.createElement('div');
+                  heading.textContent = headingLabel(p.headingDegrees);
+                  label.appendChild(heading);
                   L.circleMarker([lat,lon],{radius:10,color:seen.color,fillColor:seen.color,fillOpacity:0.85})
                     .addTo(positionLayer).bindPopup(label);
                   bounds.push([lat,lon]);
