@@ -52,4 +52,19 @@ function evaluateSpeed(rule,previous,position,now=Date.now()){
    speed>rule.limitKmh?'over':speed<=rule.limitKmh-5?'normal':null;
  return advance(previous,observed,timestamp(position?.recordedAt),now,{events:{over:'speed_exceeded'}});
 }
-module.exports={distanceMeters,evaluateGeofence,evaluateSpeed};
+function evaluateIo(kind,previous,position,now=Date.now()){
+ const ignition=position?.ignitionOn,motion=position?.movementDetected;
+ let observed=null,events={};
+ if(kind==='ignition'){
+  observed=typeof ignition==='boolean'?(ignition?'on':'off'):null;
+  events={on:'ignition_on',off:'ignition_off'};
+ }else if(kind==='watch'){
+  observed=typeof motion==='boolean'?(motion?'moving':'still'):null;
+  events={moving:'watch_movement'};
+ }else if(kind==='tow'){
+  observed=typeof ignition==='boolean'&&typeof motion==='boolean'?(!ignition&&motion?'possible':'normal'):null;
+  events={possible:'possible_tow'};
+ }else throw Error('Invalid IO rule');
+ return advance(previous,observed,timestamp(position?.recordedAt),now,{events});
+}
+module.exports={distanceMeters,evaluateGeofence,evaluateSpeed,evaluateIo};

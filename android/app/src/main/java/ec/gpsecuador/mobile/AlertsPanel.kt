@@ -61,6 +61,10 @@ class AlertsPanel(
         "speed_exceeded" -> "Exceso de velocidad"
         "gps_report_missing" -> "Sin reportes GPS recientes"
         "gps_report_restored" -> "Reportes GPS recuperados"
+        "ignition_on" -> "Ignición activada"
+        "ignition_off" -> "Ignición desactivada"
+        "watch_movement" -> "Movimiento durante vigilancia"
+        "possible_tow" -> "Posible remolque"
         else -> "Evento GPS"
     }
     private fun date(value: String): String = try {
@@ -98,18 +102,21 @@ class AlertsPanel(
                 val setting = when (r.optString("kind")) {
                     "speed" -> "${r.optInt("limitKmh")} km/h"
                     "signal" -> "${r.optInt("silenceMinutes")} min sin reportes"
+                    "ignition" -> "Cambios de ignición"
+                    "watch" -> "Vigilancia de movimiento"
+                    "tow" -> "Posible remolque"
                     else -> "${r.optInt("radiusMeters")} m"
                 }
                 "${r.optString("name")} · $setting\nVehículo ${r.optLong("vehicleId")} · ${if (r.optBoolean("enabled")) "Activa" else "Pausada"}"
             }.toTypedArray()
             val builder = AlertDialog.Builder(activity).setTitle("Mis reglas de alertas")
-            if (rows.isEmpty()) builder.setMessage("Aún no tienes geocercas ni límites de velocidad configurados.")
+            if (rows.isEmpty()) builder.setMessage("Aún no tienes reglas configuradas.")
             else builder.setItems(items) { _, index -> ruleActions(rows[index], vehicles) }
             builder.setPositiveButton("Nueva regla") { _, _ ->
                 if (vehicles.isEmpty()) message("Primero necesitas un vehículo autorizado.")
                 else AlertDialog.Builder(activity).setTitle("Tipo de regla")
-                    .setItems(arrayOf("Límite de velocidad", "Geocerca circular", "Ausencia de reportes GPS")) { _, type ->
-                        editRule(listOf("speed", "geofence", "signal")[type], vehicles, null)
+                    .setItems(arrayOf("Límite de velocidad", "Geocerca circular", "Ausencia de reportes GPS", "Cambios de ignición", "Vigilancia de movimiento", "Posible remolque")) { _, type ->
+                        editRule(listOf("speed", "geofence", "signal", "ignition", "watch", "tow")[type], vehicles, null)
                     }.setNegativeButton("Cancelar", null).show()
             }.setNegativeButton("Cerrar", null).show()
         }
@@ -227,7 +234,7 @@ class AlertsPanel(
     }
     private fun editRule(kind: String, vehicles: List<JSONObject>, previous: JSONObject?) {
         if (!active()) return
-        if (kind !in listOf("speed", "geofence", "signal")) { message("Tipo de regla no compatible"); return }
+        if (kind !in listOf("speed", "geofence", "signal", "ignition", "watch", "tow")) { message("Tipo de regla no compatible"); return }
         val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(36, 16, 36, 16) }
         val picker = Spinner(activity)
         val options = if (previous == null) vehicles else vehicles.filter { it.optLong("id") == previous.optLong("vehicleId") }
@@ -241,7 +248,8 @@ class AlertsPanel(
             return EditText(activity).apply { inputType = type; setSingleLine(true); setText(value); body.addView(this) }
         }
         val name = field("Nombre", previous?.optString("name") ?: "", InputType.TYPE_CLASS_TEXT)
-        val value = field(when (kind) {
+        val ioRule = kind in listOf("ignition", "watch", "tow")
+        val value = if (ioRule) EditText(activity) else field(when (kind) {
                 "speed" -> "Límite (10–200 km/h)"
                 "signal" -> "Minutos sin reportes (5–1440)"
                 else -> "Radio (100–50 000 m)"
@@ -281,10 +289,13 @@ class AlertsPanel(
         if (kind == "signal") body.addView(TextView(activity).apply {
             text = "Se activa tras el primer reporte GPS válido. No confirma que la SIM esté desconectada."
         })
-        val enabled = CheckBox(activity).apply { text = "Activar regla"; isChecked = previous?.optBoolean("enabled") ?: true }
+        if (ioRule) body.addView(TextView(activity).apply {
+            text = "Requiere señales AVL compatibles y dos reportes consecutivos válidos. La primera lectura confirmada establece la referencia. La ignición no garantiza que el motor esté girando; un posible remolque no confirma un robo."
+        })
+        val enabled = CheckBox(activity).apply { text = "Activar regla"; isChecked = previous?.optBoolean("enabled") ?: !ioRule }
         body.addView(enabled)
         val scroll = ScrollView(activity).apply { addView(body) }
-        val dialog = AlertDialog.Builder(activity).setTitle(when(kind) { "speed" -> "Límite de velocidad"; "signal" -> "Ausencia de reportes GPS"; else -> "Geocerca circular" })
+        val dialog = AlertDialog.Builder(activity).setTitle(when(kind) { "speed" -> "Límite de velocidad"; "signal" -> "Ausencia de reportes GPS"; "ignition" -> "Cambios de ignición"; "watch" -> "Vigilancia de movimiento"; "tow" -> "Posible remolque"; else -> "Geocerca circular" })
             .setView(scroll).setNegativeButton("Cancelar", null).setPositiveButton("Guardar", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -293,13 +304,13 @@ class AlertsPanel(
                 val title = name.text.toString().trim()
                 val n = value.text.toString().toIntOrNull()
                 if (vehicle <= 0 || title.isEmpty() || title.length > 80) { name.error = "Nombre requerido (máximo 80 caracteres)"; return@setOnClickListener }
-                if (n == null || (kind == "speed" && n !in 10..200) || (kind == "geofence" && n !in 100..50000) || (kind == "signal" && n !in 5..1440)) {
+                if (!ioRule && (n == null || (kind == "speed" && n !in 10..200) || (kind == "geofence" && n !in 100..50000) || (kind == "signal" && n !in 5..1440))) {
                     value.error = "Valor fuera del rango"; return@setOnClickListener
                 }
                 val json = JSONObject().put("vehicleId", vehicle).put("name", title).put("kind", kind).put("enabled", enabled.isChecked)
                 if (kind == "speed") json.put("limitKmh", n)
                 else if (kind == "signal") json.put("silenceMinutes", n)
-                else {
+                else if (kind == "geofence") {
                     val x = lat?.text.toString().replace(',', '.').toDoubleOrNull()
                     val y = lon?.text.toString().replace(',', '.').toDoubleOrNull()
                     if (x == null || !x.isFinite() || x !in -90.0..90.0) { lat?.error = "Latitud inválida"; return@setOnClickListener }

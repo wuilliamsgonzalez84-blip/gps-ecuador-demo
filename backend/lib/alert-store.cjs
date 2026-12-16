@@ -1,5 +1,5 @@
 'use strict';
-const {evaluateGeofence,evaluateSpeed}=require('./alert-engine.cjs');
+const {evaluateGeofence,evaluateSpeed,evaluateIo}=require('./alert-engine.cjs');
 // Caller owns a transaction. Lock rules in a stable order and commit state and event
 // together with the deduplicated GPS position. A retried packet cannot create a second event.
 async function evaluateVehicleAlerts(client,vehicleId,position,now=Date.now()){
@@ -8,14 +8,14 @@ async function evaluateVehicleAlerts(client,vehicleId,position,now=Date.now()){
  const {rows}=await client.query(
    `SELECT r.id,r.kind,r.latitude,r.longitude,r.radius_meters,r.limit_kmh,r.state,r.configured_at
      FROM public.vehicle_alert_rules r JOIN public.customer_accounts a ON a.id=r.customer_id
-     WHERE r.vehicle_id=$1 AND r.enabled AND a.active AND r.kind IN ('speed','geofence')
+     WHERE r.vehicle_id=$1 AND r.enabled AND a.active AND r.kind IN ('speed','geofence','ignition','watch','tow')
      ORDER BY r.id FOR UPDATE OF r`,[vehicleId]);
  let created=0;
  for(const r of rows){
   if(time<new Date(r.configured_at).getTime())continue;
   const result=r.kind==='geofence'?evaluateGeofence({
     latitude:r.latitude,longitude:r.longitude,radiusMeters:r.radius_meters
-  },r.state,position,now):evaluateSpeed({limitKmh:r.limit_kmh},r.state,position,now);
+  },r.state,position,now):r.kind==='speed'?evaluateSpeed({limitKmh:r.limit_kmh},r.state,position,now):evaluateIo(r.kind,r.state,position,now);
   if(result.state===r.state)continue;
   await client.query('UPDATE public.vehicle_alert_rules SET state=$2 WHERE id=$1',[r.id,JSON.stringify(result.state)]);
   if(result.event){

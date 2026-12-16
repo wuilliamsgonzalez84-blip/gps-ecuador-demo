@@ -43,3 +43,11 @@ test('invalid rule ranges are rejected',()=>{
  assert.throws(()=>evaluateGeofence({...zone,radiusMeters:5},null,point(0,0)),/Invalid geofence/);
  assert.throws(()=>evaluateSpeed({limitKmh:0},null,point(0,0)),/Invalid speed/);
 });
+
+test('IO alerts only use confirmed explicit signals; unknown interrupts confirmation',()=>{
+ const {evaluateIo}=require('../lib/alert-engine.cjs');
+ const samples=(values)=>values.map(([ignitionOn,movementDetected],i)=>({...point(0,i,0),ignitionOn,movementDetected}));
+ assert.deepEqual(run(evaluateIo,'ignition',samples([[false,false],[false,false],[true,false],[null,true],[true,true],[true,true],[false,true],[false,true]])).events,['ignition_on','ignition_off']);
+ assert.deepEqual(run(evaluateIo,'tow',samples([[true,true],[true,true],[false,true],[null,true],[false,true],[false,true]])).events,['possible_tow']);
+ assert.deepEqual(run(evaluateIo,'watch',samples([[false,true],[false,true],[false,false],[false,false],[false,true],[false,true]])).events,['watch_movement']);
+});

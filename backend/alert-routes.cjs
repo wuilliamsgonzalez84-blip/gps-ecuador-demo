@@ -14,6 +14,8 @@ function validateRule(body){
   b.limitKmh=body.limitKmh;
  }else if(body.kind==='signal'&&Number.isInteger(body.silenceMinutes)&&finite(body.silenceMinutes,5,1440)){
   b.silenceMinutes=body.silenceMinutes;
+ }else if(['ignition','watch','tow'].includes(body.kind)){
+  if([body.latitude,body.longitude,body.radiusMeters,body.limitKmh,body.silenceMinutes].some(v=>v!=null))return null;
  }else return null;
  return b;
 }

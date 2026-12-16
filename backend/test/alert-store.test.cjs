@@ -37,3 +37,11 @@ test('rule validation rejects malformed inputs and ignores injected ownership',(
  assert.equal(validateRule({...speed,kind:'geofence',latitude:91,longitude:0,radiusMeters:100}),null);
  assert.equal(validateRule({...speed,kind:'geofence',latitude:0,longitude:0,radiusMeters:100}).limitKmh,null);
 });
+
+test('IO rules persist events on confirmed transitions and reject extraneous parameters',async()=>{
+ const f=fixture();f.rule.kind='ignition';
+ for(const [i,ignitionOn] of [[1,false],[2,false],[3,true],[4,true]])await evaluateVehicleAlerts(f.db,1,{...p(i,0),ignitionOn},start+i*1000);
+ assert.equal(f.events[0][1],'ignition_on');
+ const rule={vehicleId:1,name:'Vigilancia',kind:'watch',enabled:false};
+ assert.equal(validateRule(rule).kind,'watch');assert.equal(validateRule({...rule,limitKmh:80}),null);
+});

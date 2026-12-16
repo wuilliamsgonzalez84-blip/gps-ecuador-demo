@@ -18,10 +18,10 @@ Actualizado: 16 de diciembre de 2026. Este documento define el alcance de desarr
 - Planes, mensualidades y facturación: registrar estado del servicio, fecha de renovación y cobro mediante proveedor de pago, sin guardar datos de tarjeta; no cortar el servicio de forma insegura ni habilitar cobros sin aprobación. Revisar obligaciones y condiciones aplicables antes del lanzamiento.
 
 ## Fase 4 - mejoras adicionales aprobadas
-- [ ] Señal de ignición: lectura y visualización del último reporte implementadas; pendientes alertas de transición y verificación de hardware. No equivale necesariamente al motor girando.
+- [ ] Señal de ignición: lectura y visualización del último reporte implementadas; alertas de transición implementadas, pendientes CI y verificación de hardware. No equivale necesariamente al motor girando.
 - [ ] Alimentación y batería: lectura y visualización implementadas; pendientes umbrales, alertas y pruebas físicas. Distinguir ausencia de reportes de corte confirmado.
-- [ ] Detección de movimiento no autorizado: modo vigilancia voluntario, reglas por vehículo, confirmación de eventos y margen frente a error GPS.
-- [ ] Alerta de posible remolque: movimiento mientras el motor está apagado solo cuando ambos datos sean fiables; validar con hardware y evitar falsos positivos.
+- [ ] Vigilancia de movimiento: regla opt-in por vehículo, confirmación con dos muestras del sensor. Código incorporado; falta CI y validar falsos positivos con hardware.
+- [ ] Posible remolque: regla opt-in con ignición desactivada y movimiento confirmado. Código incorporado; falta CI y validar señales/falsos positivos con hardware. No confirma robo ni remolque.
 - [ ] Compartir ubicación temporal mediante enlace privado con caducidad, revocación, token de alta entropía, alcance limitado a un vehículo y consentimiento explícito. No exponer historial ni enlaces públicos permanentes.
 - [ ] Personalización de iconos de vehículos (auto, camioneta, moto, camión) y nombres visibles solo a usuarios autorizados.
 - [x] Estadísticas del período (24 h, 7 días, 30 días): estimación de distancia, velocidad reportada, tiempo de movimiento y tramos sin datos. Código y CI exitosos; falta prueba en teléfonos y hardware real. Añadir desglose por día/semana/mes de calendario si se necesita.

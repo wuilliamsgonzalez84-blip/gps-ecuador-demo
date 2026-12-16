@@ -81,9 +81,9 @@ async function main(){
  assert.equal((await request('/alert-rules',0,'POST',rule)).status,409);
  // Use synthetic, tightly ordered timestamps after rule creation.
  const start=Date.now()+100;
- async function feed(i,speedKmh){
+ async function feed(i,speedKmh,io={}){
   const client=await receiver.connect();
-  try{await client.query('BEGIN');await evaluateVehicleAlerts(client,vehicles[0].id,{recordedAt:new Date(start+i*1000),speedKmh},start+i*1000);await client.query('COMMIT');}
+  try{await client.query('BEGIN');await evaluateVehicleAlerts(client,vehicles[0].id,{recordedAt:new Date(start+i*1000),speedKmh,...io},start+i*1000);await client.query('COMMIT');}
   catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}
  }
  for(const [i,s] of [[1,50],[2,50],[3,95],[4,90],[4,90],[5,91]])await feed(i,s);
@@ -97,6 +97,12 @@ async function main(){
  assert.equal((await request('/alert-rules/'+rid,0,'PUT',{...rule,enabled:false})).status,200);
  await feed(6,50);await feed(7,50);await feed(8,90);await feed(9,90);
  assert.equal((await request('/alerts')).body.alerts.length,1);
+ const ignition={vehicleId:Number(vehicles[0].id),name:'Ignición',kind:'ignition',enabled:true};
+ assert.equal((await request('/alert-rules',1,'POST',ignition)).status,403);
+ assert.equal((await request('/alert-rules',0,'POST',ignition)).status,201);
+ for(const [i,on] of [[10,false],[11,false],[12,true],[13,true],[13,true]])await feed(i,0,{ignitionOn:on});
+ assert.equal((await request('/alerts')).body.alerts.filter(a=>a.kind==='ignition_on').length,1);
+ assert.equal((await request('/alerts',1)).body.alerts.length,0);
  const signal={vehicleId:Number(vehicles[0].id),name:'Sin reportes',kind:'signal',silenceMinutes:5,enabled:true};
  assert.equal((await request('/alert-rules',1,'POST',signal)).status,403);
  const sig=await request('/alert-rules',0,'POST',signal);
