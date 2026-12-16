@@ -1,0 +1,40 @@
+BEGIN;
+CREATE TABLE IF NOT EXISTS public.customer_setup_tokens (
+ token_hash CHAR(64) PRIMARY KEY,
+ customer_id BIGINT NOT NULL REFERENCES public.customer_accounts(id) ON DELETE CASCADE,
+ expires_at TIMESTAMPTZ NOT NULL,
+ consumed_at TIMESTAMPTZ,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS customer_setup_tokens_customer_idx ON public.customer_setup_tokens(customer_id);
+CREATE TABLE IF NOT EXISTS public.admin_audit (
+ id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ admin_id BIGINT NOT NULL REFERENCES public.customer_accounts(id),
+ action TEXT NOT NULL,
+ target_id BIGINT,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS public.customer_fleets (
+ id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ customer_id BIGINT NOT NULL REFERENCES public.customer_accounts(id) ON DELETE CASCADE,
+ name TEXT NOT NULL CHECK(length(trim(name)) BETWEEN 1 AND 80),
+ UNIQUE(customer_id,name),
+ UNIQUE(id,customer_id)
+);
+CREATE TABLE IF NOT EXISTS public.fleet_vehicles (
+ fleet_id BIGINT NOT NULL,
+ customer_id BIGINT NOT NULL,
+ vehicle_id BIGINT NOT NULL,
+ PRIMARY KEY(fleet_id,vehicle_id),
+ FOREIGN KEY(fleet_id,customer_id) REFERENCES public.customer_fleets(id,customer_id) ON DELETE CASCADE,
+ FOREIGN KEY(customer_id,vehicle_id) REFERENCES public.customer_vehicle_access(customer_id,vehicle_id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS public.customer_service_plans (
+ customer_id BIGINT PRIMARY KEY REFERENCES public.customer_accounts(id) ON DELETE CASCADE,
+ plan_name TEXT NOT NULL CHECK(length(trim(plan_name)) BETWEEN 1 AND 80),
+ status TEXT NOT NULL CHECK(status IN ('active','pending','overdue','paused')),
+ renewal_date DATE,
+ monthly_cents INTEGER NOT NULL CHECK(monthly_cents BETWEEN 0 AND 10000000),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+COMMIT;

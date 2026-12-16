@@ -1,0 +1,11 @@
+# Gestión comercial en desarrollo
+La API de administrador permite dar de alta clientes, emitir códigos de recuperación/activación, suspender y activar clientes, crear vehículos, registrar dispositivos inicialmente desactivados, activar/desactivar dispositivos, asignar y revocar acceso por cliente, agrupar vehículos por flota y registrar estado de un plan mensual en USD. El rol administrativo y sesión se verifican de nuevo dentro de cada transacción. La cuenta administradora no puede ser modificada con las rutas de clientes. Los IMEI se muestran enmascarados, no se guardan en auditoría ni se escriben en GitHub.
+
+## Recuperación
+Un administrador entrega el código aleatorio de 64 caracteres de forma privada al cliente después de verificar su identidad. Caduca en 30 minutos, es de un solo uso, solo se almacena su hash y al usarlo se revocan las sesiones previas. El cliente elige una contraseña de 12–128 caracteres, que se almacena mediante scrypt. No se envía correo automáticamente ni se expone la existencia de cuentas en la ruta pública de recuperación. Una nueva emisión invalida códigos anteriores; el administrador debe mantener la confidencialidad. La integración con correo verificado y recuperación autoservicio queda pendiente.
+
+## Alcance
+Los grupos de flota pertenecen a una cuenta individual y solo contienen vehículos previamente asignados. No conceden acceso nuevo; revocar la asignación elimina la pertenencia. Gestión de organizaciones con varios administradores delegados requiere una fase adicional. Las mensualidades son un registro manual del plan, importe, estado y fecha de renovación, en USD: no hay cobros reales, proveedor de pagos ni suspensión automática por mora. La suspensión es acción explícita del administrador y revoca sesiones. No compartir códigos, credenciales ni IMEI reales por canales públicos.
+
+## Validación y despliegue
+Aplicar commercial.sql después de las migraciones previas, conceder los permisos indicados en la restauración manual y copiar commercial-routes.cjs. Se añadió integración de PostgreSQL desechable con cuentas ficticias: administrador y cliente, alta, código de recuperación, revocación, flotas, plan y auditoría. No se modifica la base real. Pendiente verificar CI y pantallas Android; no fusionar ni desplegar aún.

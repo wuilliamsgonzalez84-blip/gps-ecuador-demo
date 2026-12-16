@@ -15,14 +15,28 @@ const customer=new Pool({options:'-c role=gps_customer'});
 const receiver=new Pool({options:'-c role=gps_receiver'});
 let server;
 async function main(){
- for(const filename of ['restore-base.sql','customer-accounts.sql','position-telemetry.sql','vehicle-alerts.sql','vehicle-alerts.sql','signal-alerts.sql','signal-alerts.sql','maintenance.sql','maintenance.sql']){
+ for(const filename of ['restore-base.sql','customer-accounts.sql','position-telemetry.sql','vehicle-alerts.sql','vehicle-alerts.sql','signal-alerts.sql','signal-alerts.sql','maintenance.sql','maintenance.sql','commercial.sql','commercial.sql']){
    await root.query(fs.readFileSync(path.join(__dirname,'../sql',filename),'utf8'));
  }
  await root.query(`
    CREATE ROLE gps_customer NOLOGIN;
    CREATE ROLE gps_receiver NOLOGIN;
    GRANT USAGE ON SCHEMA public TO gps_customer,gps_receiver;
-   GRANT SELECT ON customer_sessions,customer_accounts,customer_vehicle_access,positions TO gps_customer;
+   GRANT SELECT ON customer_sessions,customer_accounts,customer_vehicle_access,positions,vehicles TO gps_customer;
+   GRANT INSERT(email,password_hash) ON customer_accounts TO gps_customer;
+   GRANT UPDATE(active,password_hash) ON customer_accounts TO gps_customer;
+   GRANT INSERT ON customer_sessions TO gps_customer;
+   GRANT UPDATE(revoked_at) ON customer_sessions TO gps_customer;
+   GRANT SELECT,INSERT,UPDATE ON customer_setup_tokens TO gps_customer;
+   GRANT SELECT,INSERT ON admin_audit TO gps_customer;
+   GRANT INSERT(name) ON vehicles TO gps_customer;
+   GRANT INSERT,DELETE ON customer_vehicle_access TO gps_customer;
+   GRANT SELECT(id,vehicle_id,imei,active) ON devices TO gps_customer;
+   GRANT INSERT(vehicle_id,imei,active) ON devices TO gps_customer;
+   GRANT UPDATE(active,last_fresh_fix_at,last_fresh_report_at,last_fresh_vehicle_id) ON devices TO gps_customer;
+   GRANT SELECT,INSERT,DELETE ON customer_fleets,fleet_vehicles TO gps_customer;
+   GRANT SELECT,INSERT,UPDATE ON customer_service_plans TO gps_customer;
+   GRANT USAGE,SELECT ON SEQUENCE customer_accounts_id_seq,customer_sessions_id_seq,vehicles_id_seq,devices_id_seq,admin_audit_id_seq,customer_fleets_id_seq TO gps_customer;
    GRANT SELECT,INSERT,UPDATE,DELETE ON vehicle_maintenance TO gps_customer;
    GRANT USAGE,SELECT ON SEQUENCE vehicle_maintenance_id_seq TO gps_customer;
    GRANT SELECT,INSERT,UPDATE,DELETE ON vehicle_alert_rules TO gps_customer;
@@ -45,6 +59,9 @@ async function main(){
   await root.query('INSERT INTO customer_vehicle_access(customer_id,vehicle_id) VALUES($1,$2)',[accounts[i].id,vehicles[i].id]);
   await root.query("INSERT INTO customer_sessions(customer_id,token_hash,expires_at) VALUES($1,$2,now()+interval '1 hour')",[accounts[i].id,crypto.createHash('sha256').update(tokens[i]).digest('hex')]);
  }
+ const owner=(await root.query("INSERT INTO customer_accounts(email,password_hash,role) VALUES('admin@example.test','unused','admin') RETURNING id")).rows[0].id;
+ const ownerToken=crypto.randomBytes(32).toString('hex');tokens.push(ownerToken);
+ await root.query("INSERT INTO customer_sessions(customer_id,token_hash,expires_at) VALUES($1,$2,now()+interval '1 hour')",[owner,crypto.createHash('sha256').update(ownerToken).digest('hex')]);
  const app=express();app.use('/api/customer',routes(customer));
  server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});
  const url='http://127.0.0.1:'+server.address().port+'/api/customer';
@@ -115,6 +132,39 @@ async function main(){
  assert.equal((await request('/alert-rules')).body.rules.length,0);
  assert.equal((await request('/maintenance')).body.items.length,0);
  assert.equal((await request('/alerts')).body.alerts.length,0);
+ // Commercial management, activation and recovery against real PostgreSQL roles.
+ assert.equal((await request('/admin/customers',0,'POST',{email:'new@example.test'})).status,403);
+ const added=await request('/admin/customers',2,'POST',{email:'new@example.test'});
+ assert.equal(added.status,201);const cid=added.body.customerId,code=added.body.setupCode;
+ const pass='Fixture-password-2026';
+ assert.equal((await request('/setup-password',null,'POST',{code,password:pass})).status,204);
+ assert.equal((await request('/setup-password',null,'POST',{code,password:pass})).status,400);
+ const login=await request('/login',null,'POST',{email:'new@example.test',password:pass});
+ assert.equal(login.status,200);tokens.push(login.body.token);
+ const vnew=await request('/admin/vehicles',2,'POST',{name:'New fixture'});assert.equal(vnew.status,201);const vid=vnew.body.vehicleId;
+ assert.equal((await request('/admin/customers/'+cid+'/vehicles/'+vid,2,'PUT')).status,200);
+ const fleet=await request('/admin/customers/'+cid+'/fleets',2,'POST',{name:'Flota ficticia'});assert.equal(fleet.status,201);
+ assert.equal((await request('/admin/customers/'+cid+'/fleets/'+fleet.body.fleetId+'/vehicles/'+vid,2,'PUT')).status,200);
+ assert.deepEqual((await request('/fleets',3)).body.fleets[0].vehicleIds,[vid]);
+ assert.deepEqual((await request('/fleets',1)).body.fleets,[]);
+ assert.equal((await request('/admin/customers/'+cid+'/service-plan',2,'PUT',{name:'Base',status:'pending',monthlyCents:1500,renewalDate:'2027-01-01'})).status,200);
+ assert.equal((await request('/service-plan',3)).body.plan.monthlyCents,1500);
+ assert.equal((await request('/service-plan',1)).body.plan,null);
+ const deviceAdded=await request('/admin/devices',2,'POST',{vehicleId:vid,imei:'000000000000002'});
+ assert.equal(deviceAdded.status,201);assert.equal(deviceAdded.body.active,false);
+ assert.equal((await request('/admin/devices',0)).status,403);
+ assert.equal((await request('/admin/devices',2)).body.devices.find(d=>d.id===deviceAdded.body.deviceId).last4,'0002');
+ assert.equal((await request('/admin/customers/'+owner+'/status',2,'PUT',{active:false})).status,404);
+ const reset=await request('/admin/customers/'+cid+'/reset-code',2,'POST');assert.equal(reset.status,200);
+ assert.equal((await request('/setup-password',null,'POST',{code:reset.body.setupCode,password:'New-fixture-pass-2026'})).status,204);
+ assert.equal((await request('/fleets',3)).status,401);
+ assert.equal((await request('/login',null,'POST',{email:'new@example.test',password:pass})).status,401);
+ const login2=await request('/login',null,'POST',{email:'new@example.test',password:'New-fixture-pass-2026'});assert.equal(login2.status,200);tokens.push(login2.body.token);
+ assert.equal((await request('/admin/customers/'+cid+'/vehicles/'+vid,2,'DELETE')).status,200);
+ assert.deepEqual((await request('/fleets',4)).body.fleets[0].vehicleIds,[]);
+ assert.equal((await request('/admin/customers/'+cid+'/status',2,'PUT',{active:false})).status,200);
+ assert.equal((await request('/service-plan',4)).status,401);
+ assert.ok((await request('/admin/audit',2)).body.events.length>=8);
  // Ensure the receiver cannot access password hash.
  await assert.rejects(receiver.query('SELECT password_hash FROM customer_accounts'),e=>e.code==='42501');
  console.log('REAL_POSTGRES_ALERTS_ISOLATION_OK');

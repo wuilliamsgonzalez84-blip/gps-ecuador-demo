@@ -31,13 +31,13 @@ function limited(key,max,now){
   if(!item||now>=item.until){if(!item&&attempts.size>=10000)return true;item={count:0,until:now+windowMs};attempts.set(key,item);}
   item.count++;return item.count>max;
 }
-app.post('/api/customer/login',express.json({limit:'4kb'}),(req,res,next)=>{
+app.post(['/api/customer/login','/api/customer/setup-password'],express.json({limit:'4kb'}),(req,res,next)=>{
   const now=Date.now();
   if(now-globalStart>=windowMs){globalStart=now;globalCount=0;}
   globalCount++;
   const email=typeof req.body?.email==='string'?req.body.email.trim().toLowerCase().slice(0,254):'';
   const emailKey=crypto.createHash('sha256').update(email).digest('hex');
-  if(globalCount>500||limited('ip:'+req.ip,30,now)||limited('account:'+emailKey,12,now)){
+  if(globalCount>500||limited('ip:'+req.ip,30,now)||(req.path.endsWith('/login')&&limited('account:'+emailKey,12,now))){
     res.set('Retry-After','300');return res.status(429).json({error:'Try again later'});
   }
   next();

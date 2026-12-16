@@ -20,8 +20,22 @@ runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador < "$src/sql/pos
 runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador < "$src/sql/vehicle-alerts.sql"
 runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador < "$src/sql/signal-alerts.sql"
 runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador < "$src/sql/maintenance.sql"
+runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador < "$src/sql/commercial.sql"
 runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador <<'SQL'
 GRANT CONNECT ON DATABASE gps_ecuador TO gps_customer;
+GRANT INSERT(email,password_hash) ON public.customer_accounts TO gps_customer;
+GRANT UPDATE(active,password_hash) ON public.customer_accounts TO gps_customer;
+GRANT SELECT,INSERT,UPDATE ON public.customer_setup_tokens TO gps_customer;
+GRANT INSERT ON public.admin_audit TO gps_customer;
+GRANT SELECT ON public.admin_audit TO gps_customer;
+GRANT INSERT(name) ON public.vehicles TO gps_customer;
+GRANT INSERT,DELETE ON public.customer_vehicle_access TO gps_customer;
+GRANT SELECT(id,vehicle_id,imei,active) ON public.devices TO gps_customer;
+GRANT INSERT(vehicle_id,imei,active) ON public.devices TO gps_customer;
+GRANT UPDATE(active,last_fresh_fix_at,last_fresh_report_at,last_fresh_vehicle_id) ON public.devices TO gps_customer;
+GRANT SELECT,INSERT,DELETE ON public.customer_fleets,public.fleet_vehicles TO gps_customer;
+GRANT SELECT,INSERT,UPDATE ON public.customer_service_plans TO gps_customer;
+GRANT USAGE,SELECT ON SEQUENCE public.customer_accounts_id_seq,public.vehicles_id_seq,public.devices_id_seq,public.admin_audit_id_seq,public.customer_fleets_id_seq TO gps_customer;
 GRANT USAGE ON SCHEMA public TO gps_customer;
 GRANT SELECT ON public.vehicles, public.positions, public.customer_accounts, public.customer_vehicle_access, public.customer_sessions TO gps_customer;
 GRANT INSERT ON public.positions, public.customer_sessions TO gps_customer;
@@ -36,7 +50,7 @@ GRANT USAGE, SELECT ON SEQUENCE public.positions_id_seq, public.customer_session
 SQL
 # Install the existing customer API away from any legacy deployment.
 install -d -m 755 /opt/gps-ecuador/customer-api /opt/gps-ecuador/customer-api/lib
-install -m 644 "$src/package.json" "$src/customer-server.cjs" "$src/customer-routes.cjs" "$src/alert-routes.cjs" "$src/vehicle-service-routes.cjs" /opt/gps-ecuador/customer-api/
+install -m 644 "$src/package.json" "$src/customer-server.cjs" "$src/customer-routes.cjs" "$src/alert-routes.cjs" "$src/vehicle-service-routes.cjs" "$src/commercial-routes.cjs" /opt/gps-ecuador/customer-api/
 install -m 644 "$src/lib/alert-engine.cjs" "$src/lib/trip-stats.cjs" /opt/gps-ecuador/customer-api/lib/
 cd /opt/gps-ecuador/customer-api
 npm install --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error

@@ -3,6 +3,7 @@ const express=require('express');
 const crypto=require('node:crypto');
 const {mountAlertRoutes}=require('./alert-routes.cjs');
 const {mountVehicleServiceRoutes}=require('./vehicle-service-routes.cjs');
+const {mountSetupRoute,mountCommercialRoutes}=require('./commercial-routes.cjs');
 const {promisify}=require('node:util');
 const scrypt=promisify(crypto.scrypt);
 const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
@@ -10,6 +11,7 @@ async function verify(password,stored){const [salt,expected]=String(stored).spli
 function createCustomerRoutes(db){
   const router=express.Router();
   router.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('X-Content-Type-Options','nosniff');next()});
+  mountSetupRoute(router,db);
   router.post('/login',express.json({limit:'4kb'}),async(req,res)=>{
     const {email,password}=req.body||{};
     if(typeof email!=='string'||email.length>254||typeof password!=='string'||password.length>1024)return res.status(400).json({error:'Invalid credentials'});
@@ -33,6 +35,7 @@ function createCustomerRoutes(db){
   router.use(auth);
   mountAlertRoutes(router,db);
   mountVehicleServiceRoutes(router,db);
+  mountCommercialRoutes(router,db);
   router.get('/me',(req,res)=>res.json({role:req.customerRole}));
   function adminOnly(req,res,next){if(req.customerRole!=='admin')return res.status(403).json({error:'Forbidden'});next()}
   router.get('/admin/summary',adminOnly,async(req,res)=>{
