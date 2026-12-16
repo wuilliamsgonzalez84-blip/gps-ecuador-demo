@@ -52,6 +52,7 @@ class VehicleMapActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        AppTheme.apply(this)
         super.onCreate(savedInstanceState)
         val markers = JSONArray()
         val supplied = intent.getStringExtra("markersJson")
@@ -67,7 +68,7 @@ class VehicleMapActivity : Activity() {
                         .put("id", point.optInt("id", 0))
                         .put("name", point.optString("name", "Vehículo"))
                         .put("recordedAt", point.optString("recordedAt", ""))
-                        .put("speedKmh", point.opt("speedKmh") ?: JSONObject.NULL))
+                        .put("speedKmh", point.opt("speedKmh") ?: JSONObject.NULL).put("headingDeg", point.opt("headingDeg") ?: JSONObject.NULL))
                 }
             } catch (_: Exception) { }
         }
@@ -164,7 +165,7 @@ class VehicleMapActivity : Activity() {
                         latest.put(JSONObject().put("id", id).put("name", allowed[id])
                             .put("latitude", lat).put("longitude", lon)
                             .put("recordedAt", p.optString("recordedAt", ""))
-                            .put("speedKmh", p.opt("speedKmh") ?: JSONObject.NULL))
+                            .put("speedKmh", p.opt("speedKmh") ?: JSONObject.NULL).put("headingDeg", p.opt("headingDeg") ?: JSONObject.NULL))
                     }
                     runOnUiThread {
                         if (isDestroyed || isFinishing) return@runOnUiThread
@@ -357,6 +358,9 @@ class VehicleMapActivity : Activity() {
                   const kmh = Number(p.speedKmh);
                   speed.textContent = p.speedKmh !== null && p.speedKmh !== undefined && Number.isFinite(kmh) && kmh >= 0 ? ('Velocidad reportada: '+kmh.toFixed(1)+' km/h') : 'Velocidad: no disponible';
                   label.appendChild(speed);
+                  const heading=document.createElement('div'); const angle=Number(p.headingDeg);
+                  heading.textContent=p.headingDeg!=null && Number.isFinite(angle) && angle>=0 && angle<360?'Rumbo reportado: '+angle+'°':'Rumbo: no disponible';
+                  label.appendChild(heading);
                   L.circleMarker([lat,lon],{radius:10,color:seen.color,fillColor:seen.color,fillOpacity:0.85})
                     .addTo(positionLayer).bindPopup(label);
                   bounds.push([lat,lon]);

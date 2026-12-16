@@ -42,7 +42,19 @@ app.post('/api/customer/login',express.json({limit:'4kb'}),(req,res,next)=>{
   }
   next();
 });
-app.use('/api/customer',customerRoutes(db));
+const productEnabled=process.env.GPS_PRODUCT_FEATURES==='1';
+if(productEnabled){
+  app.post('/api/customer/recover',(req,res,next)=>{
+    const now=Date.now();
+    if(limited('recover:'+req.ip,10,now)){res.set('Retry-After','300');return res.status(429).json({error:'Try again later'});}
+    next();
+  });
+  const {scan}=require('./product-rules.cjs');
+  let scanning=false;
+  const interval=setInterval(async()=>{if(scanning)return;scanning=true;try{await scan(db);}catch(e){console.error('Product scan error',e.code||'unknown');}finally{scanning=false;}},30000);
+  interval.unref();
+}
+app.use('/api/customer',customerRoutes(db,{features:productEnabled}));
 app.use((_req,res)=>res.status(404).json({error:'Not found'}));
 app.use((err,_req,res,_next)=>res.status(err?.status===413?413:400).json({error:'Invalid request'}));
 const server=app.listen(port,'127.0.0.1',()=>console.log('Customer API on localhost:'+port));

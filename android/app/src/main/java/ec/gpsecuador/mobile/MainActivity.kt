@@ -28,6 +28,7 @@ class MainActivity : Activity() {
     private lateinit var state: TextView
     private lateinit var history: TextView
     override fun onCreate(savedInstanceState: Bundle?) {
+        AppTheme.apply(this)
         super.onCreate(savedInstanceState)
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 48, 32, 32) }
         layout.addView(TextView(this).apply { text = "GPS Ecuador"; textSize = 26f })
@@ -71,6 +72,39 @@ class MainActivity : Activity() {
             }
         }
         layout.addView(adminButton)
+        layout.addView(Button(this).apply { text = "Zonas, alertas, flotas y servicios"; setOnClickListener {
+            val token = customerToken
+            if (token == null) { customerStatus.text = "Primero inicia sesión"; return@setOnClickListener }
+            startActivity(Intent(this@MainActivity, ProductActivity::class.java).apply {
+                putExtra("serverUrl", serverUrl.text.toString().trim())
+                putExtra("customerToken", token)
+            })
+        } })
+        layout.addView(Button(this).apply { text = "Recuperar contraseña con código"; setOnClickListener {
+            val panel = LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL; setPadding(24,8,24,8) }
+            val code = EditText(this@MainActivity).apply { hint="Código privado del administrador"; inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
+            val next = EditText(this@MainActivity).apply { hint="Nueva contraseña (mínimo 12 caracteres)"; inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
+            panel.addView(code); panel.addView(next)
+            android.app.AlertDialog.Builder(this@MainActivity).setTitle("Restablecer contraseña").setView(panel).setNegativeButton("Cancelar",null).setPositiveButton("Restablecer") { _,_ ->
+                val c=code.text.toString().trim(); val pw=next.text.toString(); val url=serverUrl.text.toString().trim()
+                if(c.length!=64||pw.length<12||pw.length>128){ customerStatus.text="Código o contraseña inválidos"; return@setPositiveButton }
+                Thread {
+                    try { CustomerApi(url).recover(c,pw); runOnUiThread { customerStatus.text="Contraseña cambiada. Inicia sesión de nuevo." } }
+                    catch (_:Exception) { runOnUiThread { customerStatus.text="No se pudo recuperar. Comprueba el código y que el servicio esté habilitado." } }
+                }.start()
+            }.show()
+        } })
+        layout.addView(Button(this).apply { text = "Cambiar modo claro / oscuro"; setOnClickListener {
+            android.app.AlertDialog.Builder(this@MainActivity).setMessage("Se cerrará la pantalla y deberás iniciar sesión otra vez.").setNegativeButton("Cancelar",null).setPositiveButton("Cambiar") { _,_ ->
+                val token = customerToken
+                val url = serverUrl.text.toString().trim()
+                customerToken=null
+                stopService(Intent(this@MainActivity,LocationService::class.java))
+                if(token!=null) Thread { try{CustomerApi(url).logout(token)}catch(_:Exception){} }.start()
+                AppTheme.toggle(this@MainActivity); recreate()
+            }.show()
+        } })
+
         layout.addView(Button(this).apply { text = "Entrar y consultar mis vehículos"; setOnClickListener {
             val url = serverUrl.text.toString().trim()
             val mail = email.text.toString().trim()
@@ -241,7 +275,8 @@ class MainActivity : Activity() {
                         markers.put(org.json.JSONObject().put("id", id).put("name", names[id])
                             .put("latitude", lat).put("longitude", lon)
                             .put("recordedAt", p.optString("recordedAt", ""))
-                            .put("speedKmh", p.opt("speedKmh") ?: org.json.JSONObject.NULL))
+                            .put("speedKmh", p.opt("speedKmh") ?: org.json.JSONObject.NULL)
+                            .put("headingDeg", p.opt("headingDeg") ?: org.json.JSONObject.NULL))
                     }
                     runOnUiThread {
                         if (customerToken != token) return@runOnUiThread
