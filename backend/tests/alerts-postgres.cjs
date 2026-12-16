@@ -303,6 +303,17 @@ async function main(){
  assert.equal((await request('/billing/cancel',3,'POST',{consent:true,testOnly:true})).status,204);
  assert.equal((await request('/billing/status',3)).body.subscription.status,'canceled');
  assert.equal((await request('/service-plan',3)).body.plan.status,'pending');
+ // Webhook completion can reach us while the provider response is still in flight.
+ const earlierAttempt=crypto.randomBytes(24).toString('hex');
+ const earlierSession='cs_test_'+earlierAttempt;
+ await root.query('INSERT INTO stripe_test_checkout(attempt,customer_id,amount_cents) VALUES($1,$2,1500)',[earlierAttempt,cid]);
+ const early={...event,id:'evt_early_fixture',data:{object:{...event.data.object,id:earlierSession,subscription:'sub_early_fixture',metadata:{gps_attempt:earlierAttempt}}}};
+ assert.equal(await webhook(early),200);
+ assert.equal((await request('/billing/status',3)).body.subscription.status,'active');
+ assert.equal(await webhook({id:'evt_delete_fixture',type:'customer.subscription.deleted',created:eventCreated+1,livemode:false,data:{object:{livemode:false,id:'sub_early_fixture',metadata:{gps_attempt:earlierAttempt}}}}),200);
+ assert.equal(await webhook({...early,id:'evt_late_fixture'}),200);
+ assert.equal((await request('/billing/status',3)).body.subscription.status,'canceled');
+
 
  const deviceAdded=await request('/admin/devices',2,'POST',{vehicleId:vid,imei:'000000000000002'});
  assert.equal(deviceAdded.status,201);assert.equal(deviceAdded.body.active,false);

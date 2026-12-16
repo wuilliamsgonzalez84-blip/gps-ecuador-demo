@@ -18,7 +18,7 @@ function stripeTestProvider(env=process.env,fetcher=globalThis.fetch){
  }
  return {secret,
   create:({attempt,amount,mail})=>call('checkout/sessions','POST',{
-   mode:'subscription',customer_email:mail,client_reference_id:attempt,
+   mode:'subscription','payment_method_types[0]':'card',customer_email:mail,client_reference_id:attempt,
    'metadata[gps_attempt]':attempt,'subscription_data[metadata][gps_attempt]':attempt,
    'line_items[0][price_data][currency]':'usd','line_items[0][price_data][unit_amount]':String(amount),
    'line_items[0][price_data][recurring][interval]':'month','line_items[0][price_data][product_data][name]':'GPS Ecuador Pro · TEST',
@@ -44,13 +44,14 @@ async function processEvent(db,event){
   await c.query('BEGIN');
   const accepted=await c.query('INSERT INTO stripe_test_events(event_id,event_type) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING event_id',[event.id,event.type]);
   if(!accepted.rowCount){await c.query('COMMIT');return;}
-  if(event.type==='checkout.session.completed'&&o.mode==='subscription'&&o.payment_status==='paid'&&validId(o.id,'cs_test_')&&validId(o.subscription,'sub_')&&typeof o.metadata?.gps_attempt==='string'){
+  if(event.type==='checkout.session.completed'&&o.mode==='subscription'&&o.payment_status==='paid'&&validId(o.id,'cs_test_')&&validId(o.subscription,'sub_')&&typeof o.metadata?.gps_attempt==='string'&&/^[a-f0-9]{48}$/.test(o.metadata.gps_attempt)){
    // Verify test session, immutable amount and original server-created attempt. Never update actual service access.
-   await c.query("UPDATE stripe_test_checkout SET status='active',stripe_subscription=$3,last_event_at=$4 WHERE attempt=$1 AND stripe_session=$2 AND status IN ('open','pending','active') AND amount_cents=$5 AND $6='usd' AND last_event_at<=$4",[o.metadata.gps_attempt,o.id,o.subscription,event.created,o.amount_total,o.currency]);
+   await c.query("UPDATE stripe_test_checkout SET status='active',stripe_session=$2,stripe_subscription=$3,last_event_at=$4 WHERE attempt=$1 AND (stripe_session=$2 OR (stripe_session IS NULL AND status='pending')) AND (stripe_subscription IS NULL OR stripe_subscription=$3) AND status IN ('open','pending','active') AND amount_cents=$5 AND $6='usd' AND last_event_at<=$4",[o.metadata.gps_attempt,o.id,o.subscription,event.created,o.amount_total,o.currency]);
   }else if(event.type==='checkout.session.expired'&&validId(o.id,'cs_test_')){
    await c.query("UPDATE stripe_test_checkout SET status='expired',last_event_at=$2 WHERE stripe_session=$1 AND status IN ('open','pending') AND last_event_at<=$2",[o.id,event.created]);
   }else if(event.type==='customer.subscription.deleted'&&validId(o.id,'sub_')){
-   await c.query("UPDATE stripe_test_checkout SET status='canceled',last_event_at=GREATEST(last_event_at,$2) WHERE stripe_subscription=$1",[o.id,event.created]);
+   const attempt=typeof o.metadata?.gps_attempt==='string'&&/^[a-f0-9]{48}$/.test(o.metadata.gps_attempt)?o.metadata.gps_attempt:null;
+   await c.query("UPDATE stripe_test_checkout SET status='canceled',stripe_subscription=$1,last_event_at=GREATEST(last_event_at,$2) WHERE stripe_subscription=$1 OR (attempt=$3 AND stripe_subscription IS NULL AND status IN ('pending','open'))",[o.id,event.created,attempt]);
   }else if(event.type==='invoice.paid'||event.type==='invoice.payment_failed'){
    const sub=o.parent?.subscription_details?.subscription??o.subscription;
    const attempt=o.parent?.subscription_details?.metadata?.gps_attempt??o.subscription_details?.metadata?.gps_attempt;
@@ -109,7 +110,8 @@ function mountBillingPrivate(router,db,provider){
   const result=await provider.create({attempt:row.attempt,amount:row.amount_cents,mail});
   const url=checkoutUrl(result.url);
   if(result.livemode!==false||!validId(result.id,'cs_test_')||!url)throw Error('Invalid test checkout response');
-  await db.query("UPDATE stripe_test_checkout SET status='open',stripe_session=$2,checkout_url=$3 WHERE attempt=$1 AND status IN ('pending','open')",[row.attempt,result.id,url]);
+  const stored=await db.query("UPDATE stripe_test_checkout SET status='open',stripe_session=$2,checkout_url=$3 WHERE attempt=$1 AND status IN ('pending','open') AND (stripe_session IS NULL OR stripe_session=$2)",[row.attempt,result.id,url]);
+  if(!stored.rowCount)return res.status(409).json({error:'Test checkout state changed; refresh status'});
   res.json({testOnly:true,url});
  }));
  router.post('/billing/cancel',express.json({limit:'1kb'}),safe(async(req,res)=>{
