@@ -21,6 +21,13 @@ CREATE TABLE IF NOT EXISTS public.vehicle_alert_rules (
   AND limit_kmh IS NOT NULL AND limit_kmh BETWEEN 10 AND 200)),
  UNIQUE(customer_id,vehicle_id,name)
 );
+-- Optional; all existing circular zones continue operating 24/7.
+ALTER TABLE public.vehicle_alert_rules ADD COLUMN IF NOT EXISTS schedule JSONB;
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.vehicle_alert_rules'::regclass AND conname='vehicle_alert_rules_schedule_check') THEN
+  ALTER TABLE public.vehicle_alert_rules ADD CONSTRAINT vehicle_alert_rules_schedule_check CHECK(schedule IS NULL OR (kind='geofence' AND jsonb_typeof(schedule)='object'));
+ END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS vehicle_alert_rules_vehicle_idx ON public.vehicle_alert_rules(vehicle_id,id) WHERE enabled;
 CREATE TABLE IF NOT EXISTS public.vehicle_alert_events (
  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

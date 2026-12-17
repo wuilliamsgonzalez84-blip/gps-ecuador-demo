@@ -38,9 +38,9 @@ class VehicleToolsPanel(private val activity: Activity, private val api: Custome
                 bi("Viajes automáticos y actividad diaria","Automatic trips and daily activity"),
                 bi("Comparar períodos","Compare periods"),bi("Diagnóstico de reportes GPS","GPS report diagnostics"),
                 bi("Agenda de documentos","Document reminders"),tr("Personalizar vehículo"),tr("Compartir ubicación temporal"),
-                bi("Guía de primeros pasos","Getting started"))) { _,i -> when(i) {
+                bi("Conductor asignado e historial","Assigned driver and history"),bi("Reportes automáticos","Automatic reports"),bi("Soporte técnico","Technical support"),bi("Invitar amigos","Invite friends"),bi("Portal web privado","Private web portal"),bi("Guía de primeros pasos","Getting started"))) { _,i -> when(i) {
                 0 -> maintenance(); 1 -> chooseReport(); 2 -> chooseActivity(false); 3 -> chooseActivity(true)
-                4 -> diagnostic(); 5 -> documentReminder(); 6 -> customizeVehicle(); 7 -> sharing(); else -> setupGuide()
+                4 -> diagnostic(); 5 -> documentReminder(); 6 -> customizeVehicle(); 7 -> sharing(); 8 -> chooseDriverVehicle(); 9 -> scheduledReports(); 10 -> support(); 11 -> referrals(); 12 -> webPortal(); else -> setupGuide()
             } }
             .setNegativeButton(tr("Cerrar"),null).show()
     }
@@ -229,6 +229,181 @@ class VehicleToolsPanel(private val activity: Activity, private val api: Custome
                     showText(bi("Diagnóstico · ${v.optString("name")}","Diagnostics · ${v.optString("name")}"),lines)
                 }
             }
+        }
+    }
+    private fun webPortal(){
+        if(!active())return
+        AlertDialog.Builder(activity).setTitle(bi("Portal privado","Private portal"))
+            .setMessage(bi("Abre el portal seguro en el navegador e inicia sesión con tu cuenta. No se transfiere tu sesión de la app.","Open the secure browser portal and sign in with your account. The app session is not transferred."))
+            .setNegativeButton(tr("Cancelar"),null).setPositiveButton(bi("Abrir","Open")){_,_->
+                if(active())try{activity.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://api.gpsecuadorpro.com/api/customer/portal")))}catch(_:Exception){message(bi("No hay navegador disponible.","No browser available."))}
+            }.show()
+    }
+    private fun support(){
+        load({api.tickets(token)}){data->
+            val admin=data.optBoolean("canRespond")
+            val tickets=rows(data,"tickets")
+            val labels=tickets.map{t->
+                val status=if(!t.isNull("closedAt"))bi("Cerrado","Closed") else if(!t.isNull("reply"))bi("Respondido","Answered") else bi("Abierto","Open")
+                "#${t.optLong("id")} · $status · ${t.optString("subject")}"+(if(admin)"\n"+t.optString("customerEmail") else "")
+            }
+            val d=AlertDialog.Builder(activity).setTitle(bi("Soporte técnico","Technical support"))
+            if(labels.isEmpty())d.setMessage(bi("No tienes solicitudes registradas.","No recorded tickets."))
+            else d.setItems(labels.toTypedArray()){_,i->
+                val t=tickets[i];val closed=!t.isNull("closedAt")
+                val detail=AlertDialog.Builder(activity).setTitle(labels[i]).setMessage(t.optString("message")+"\n\n"+bi("Respuesta: ","Reply: ")+(if(t.isNull("reply"))bi("Pendiente","Pending") else t.optString("reply")))
+                    .setNegativeButton(tr("Volver")){_,_->support()}
+                if(!closed){
+                    detail.setNeutralButton(bi("Cerrar solicitud","Close ticket")){_,_->load({api.closeTicket(token,t.getLong("id"))}){support()}}
+                    if(admin&&t.isNull("reply"))detail.setPositiveButton(bi("Responder","Reply")){_,_->ticketForm(t.getLong("id"))}
+                }else if(!admin)detail.setPositiveButton(tr("Eliminar")){_,_->
+                    AlertDialog.Builder(activity).setMessage(bi("¿Eliminar la solicitud cerrada?","Delete the closed ticket?")).setNegativeButton(tr("Cancelar"),null)
+                        .setPositiveButton(tr("Eliminar")){_,_->load({api.deleteTicket(token,t.getLong("id"))}){support()}}.show()
+                }
+                detail.show()
+            }
+            d.setNegativeButton(tr("Cerrar"),null).setPositiveButton(bi("Nueva solicitud","New ticket")){_,_->ticketForm(null)}.show()
+        }
+    }
+    private fun ticketForm(replyId:Long?){
+        if(!active())return
+        val body=LinearLayout(activity).apply{orientation=LinearLayout.VERTICAL;setPadding(32,16,32,16)}
+        val subject=EditText(activity).apply{setSingleLine(true);hint=bi("Asunto","Subject");filters=arrayOf(android.text.InputFilter.LengthFilter(100))}
+        val content=EditText(activity).apply{hint=bi("Describe el problema sin contraseñas, datos de pago ni ubicaciones privadas","Describe the issue without passwords, payment data or private locations");minLines=4;filters=arrayOf(android.text.InputFilter.LengthFilter(1000))}
+        if(replyId==null)body.addView(subject)
+        body.addView(content)
+        body.addView(TextView(activity).apply{text=bi("El equipo de soporte podrá leer esta solicitud. Se responderá en esta bandeja, no por correo. No es un servicio de emergencias.","Support staff can read this request. Replies appear in this inbox, not by email. Not an emergency service.")})
+        val d=AlertDialog.Builder(activity).setTitle(bi("Solicitud de soporte","Support ticket")).setView(ScrollView(activity).apply{addView(body)})
+            .setNegativeButton(tr("Cancelar"),null).setPositiveButton(bi("Enviar","Submit"),null).create()
+        d.setOnShowListener{d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+            val title=subject.text.toString().trim();val text=content.text.toString().trim()
+            if(replyId==null&&title.isEmpty()){subject.error=bi("Asunto requerido","Subject required");return@setOnClickListener}
+            if(text.isEmpty()){content.error=bi("Mensaje requerido","Message required");return@setOnClickListener}
+            if(!active()){d.dismiss();return@setOnClickListener}
+            d.dismiss();load({if(replyId==null)api.createTicket(token,title,text) else {api.replyTicket(token,replyId,text);JSONObject()}}){support()}
+        }}
+        d.show()
+    }
+    private fun referrals(){
+        load({api.referrals(token)}){data->
+            val code=if(data.isNull("code"))null else data.optString("code")
+            val text=bi("Invitaciones registradas: ${data.optInt("referredCount")}\n\nNo incluye pagos, descuentos ni recompensas. Una cuenta nueva puede registrar un código durante sus primeros 30 días.","Recorded referrals: ${data.optInt("referredCount")}\n\nNo payments, discounts or rewards. A new account may enter a code during its first 30 days.")
+            val d=AlertDialog.Builder(activity).setTitle(bi("Invitar amigos","Invite friends")).setMessage((code?.let{"${bi("Mi código","My code")}: $it\n\n"}?:"")+text).setNegativeButton(tr("Cerrar"),null)
+            if(code==null)d.setPositiveButton(bi("Crear código","Create code")){_,_->load({api.createReferralCode(token)}){referrals()}}
+            else d.setPositiveButton(bi("Compartir código","Share code")){_,_->
+                if(active()){
+                    val intent=android.content.Intent(android.content.Intent.ACTION_SEND).apply{type="text/plain";putExtra(android.content.Intent.EXTRA_TEXT,bi("Conoce GPS Ecuador. Mi código de invitación: $code","Discover GPS Ecuador. My referral code: $code"))}
+                    activity.startActivity(android.content.Intent.createChooser(intent,bi("Invitar","Invite")))
+                }
+            }
+            if(data.optBoolean("eligible"))d.setNeutralButton(bi("Introducir código","Enter code")){_,_->
+                val field=EditText(activity).apply{setSingleLine(true);hint=bi("Código de 18 caracteres","18-character code");filters=arrayOf(android.text.InputFilter.LengthFilter(18))}
+                val claim=AlertDialog.Builder(activity).setTitle(bi("Registrar invitación","Record referral")).setMessage(bi("El código registra una recomendación única. No entrega beneficios económicos.","The code records a one-time referral. It does not confer financial benefits.")).setView(field)
+                    .setNegativeButton(tr("Cancelar"),null).setPositiveButton(tr("Guardar"),null).create()
+                claim.setOnShowListener{claim.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                    val value=field.text.toString().trim().uppercase(Locale.US)
+                    if(!value.matches(Regex("[A-F0-9]{18}"))){field.error=bi("Código inválido","Invalid code");return@setOnClickListener}
+                    if(!active()){claim.dismiss();return@setOnClickListener}
+                    claim.dismiss();load({api.claimReferralCode(token,value)}){referrals()}
+                }}
+                claim.show()
+            }
+            d.show()
+        }
+    }
+    private fun frequencyName(value:String)=if(value=="weekly")bi("Semanal","Weekly") else bi("Mensual","Monthly")
+    private fun utcDate(value:String)=runCatching{Instant.parse(value).atZone(ZoneId.of("UTC")).toLocalDate().toString()}.getOrDefault(value)
+    private fun scheduledReports(){
+        if(!active())return
+        AlertDialog.Builder(activity).setTitle(bi("Reportes automáticos","Automatic reports"))
+            .setItems(arrayOf(bi("Bandeja de reportes","Report inbox"),bi("Configurar reportes","Configure reports"))){_,i->
+                if(i==0)reportInbox() else reportSubscriptions()
+            }.setNegativeButton(tr("Cerrar"),null).show()
+    }
+    private fun reportInbox(){
+        load({Pair(api.scheduledReports(token),rows(api.vehicles(token),"vehicles"))}){(data,vehicles)->
+            val reports=rows(data,"reports")
+            val names=vehicles.associate{it.optLong("id") to it.optString("name")}
+            val labels=reports.map{r->"${names[r.optLong("vehicleId")]?:bi("Vehículo autorizado","Authorized vehicle")} · ${frequencyName(r.optString("frequency"))}\n${utcDate(r.optString("from"))} – ${utcDate(r.optString("to"))} UTC"}
+            val d=AlertDialog.Builder(activity).setTitle(bi("Bandeja de reportes","Report inbox"))
+            if(labels.isEmpty())d.setMessage(bi("Aún no hay reportes. Se generan al cerrar el período UTC y quedan en esta bandeja.","No reports yet. Reports are generated when the UTC period ends and appear in this inbox."))
+            else d.setItems(labels.toTypedArray()){_,i->
+                val r=reports[i];val s=r.optJSONObject("summary")?:JSONObject()
+                s.put("from",r.optString("from")).put("to",r.optString("to"))
+                showText(labels[i],reportLines(s)+bi("Reporte automático en la app; no se envía por correo.","Automatic in-app report; it is not emailed.")){reportInbox()}
+            }
+            d.setNegativeButton(tr("Cerrar"),null).show()
+        }
+    }
+    private fun reportSubscriptions(){
+        load({Pair(api.reportSubscriptions(token),rows(api.vehicles(token),"vehicles"))}){(data,vehicles)->
+            val subs=rows(data,"subscriptions")
+            val names=vehicles.associate{it.optLong("id") to it.optString("name")}
+            val labels=subs.map{s->"${names[s.optLong("vehicleId")]?:bi("Vehículo autorizado","Authorized vehicle")} · ${frequencyName(s.optString("frequency"))}\n${bi("Próximo","Next")}: ${utcDate(s.optString("nextDue"))} UTC"}
+            val d=AlertDialog.Builder(activity).setTitle(bi("Programación de reportes","Report scheduling"))
+            if(labels.isEmpty())d.setMessage(bi("Activa reportes de semana o mes. Se conservan los últimos 12 por programación.","Enable weekly or monthly reports. The latest 12 per subscription are retained."))
+            else d.setItems(labels.toTypedArray()){_,i->
+                AlertDialog.Builder(activity).setMessage(bi("¿Desactivar y eliminar los reportes guardados de esta programación?","Disable and delete the reports saved for this subscription?"))
+                    .setNegativeButton(tr("Cancelar"),null).setPositiveButton(tr("Eliminar")){_,_->load({api.cancelReport(token,subs[i].getLong("id"))}){reportSubscriptions()}}.show()
+            }
+            d.setNegativeButton(tr("Cerrar"),null).setPositiveButton(bi("Activar","Enable")){_,_->
+                chooseVehicle(vehicles.filter{it.optBoolean("canCustomize")}){v->
+                    AlertDialog.Builder(activity).setTitle(bi("Frecuencia (UTC)","Frequency (UTC)"))
+                        .setItems(arrayOf(bi("Semanal · lunes","Weekly · Monday"),bi("Mensual · día 1","Monthly · day 1"))){_,i->
+                            AlertDialog.Builder(activity).setMessage(bi("Se generará un resumen privado al cerrar cada período UTC. No se envía por correo ni se cobra por activar.","A private report is generated at the end of each UTC period. No email or charge for enabling."))
+                                .setNegativeButton(tr("Cancelar"),null).setPositiveButton(bi("Activar","Enable")){_,_->load({api.subscribeReport(token,v.getLong("id"),if(i==0)"weekly" else "monthly")}){reportSubscriptions()}}.show()
+                        }.setNegativeButton(tr("Cancelar"),null).show()
+                }
+            }.show()
+        }
+    }
+    private fun chooseDriverVehicle(){
+        load({rows(api.vehicles(token),"vehicles").filter{it.optBoolean("canCustomize")}}){ vehicles ->
+            chooseVehicle(vehicles){v->drivers(v.getLong("id"),v.optString("name"))}
+        }
+    }
+    private fun drivers(vehicle:Long,name:String){
+        load({api.driverAssignments(token,vehicle)}){data->
+            val assignments=rows(data,"assignments")
+            val current=assignments.firstOrNull{it.isNull("endedAt")}
+            val labels=assignments.map { a ->
+                val end=if(a.isNull("endedAt"))bi("Actual","Current") else dateTime(a.optString("endedAt"))
+                "${a.optString("driverAlias")} · ${dateTime(a.optString("startedAt"))} – $end"
+            }
+            val dialog=AlertDialog.Builder(activity).setTitle(bi("Conductores · $name","Drivers · $name"))
+            if(labels.isEmpty())dialog.setMessage(bi("No hay asignaciones registradas.","No recorded assignments."))
+            else dialog.setItems(labels.toTypedArray()){_,i->
+                val a=assignments[i]
+                if(a.isNull("endedAt")) {
+                    AlertDialog.Builder(activity).setTitle(a.optString("driverAlias")).setMessage(bi("¿Finalizar la asignación actual?","End the current assignment?"))
+                        .setNegativeButton(tr("Cancelar"),null).setPositiveButton(bi("Finalizar","End")){_,_->load({api.assignDriver(token,vehicle,null)}){drivers(vehicle,name)}}.show()
+                }else{
+                    AlertDialog.Builder(activity).setTitle(a.optString("driverAlias")).setMessage(bi("¿Eliminar este registro de conductor?","Delete this driver record?"))
+                        .setNegativeButton(tr("Cancelar"),null).setPositiveButton(tr("Eliminar")){_,_->load({api.deleteDriverAssignment(token,a.getLong("id"))}){drivers(vehicle,name)}}.show()
+                }
+            }
+            if(data.optBoolean("limited"))dialog.setTitle(bi("Últimas 100 asignaciones · $name","Latest 100 assignments · $name"))
+            dialog.setNegativeButton(tr("Cerrar"),null).setPositiveButton(bi("Asignar","Assign")){_,_->
+                val body=LinearLayout(activity).apply{orientation=LinearLayout.VERTICAL;setPadding(32,16,32,16)}
+                body.addView(TextView(activity).apply{text=bi("Registra un alias con autorización del conductor. Esto no demuestra quién maneja ni genera una puntuación. La nueva asignación finaliza la anterior.","Record an alias with driver consent. This does not prove who is driving or generate a score. A new assignment ends the prior one.")})
+                val alias=EditText(activity).apply{setSingleLine(true);hint=bi("Alias del conductor","Driver alias");filters=arrayOf(android.text.InputFilter.LengthFilter(80))}
+                body.addView(alias)
+                val confirm=CheckBox(activity).apply{text=bi("Tengo autorización para registrar este alias","I have permission to record this alias")}
+                body.addView(confirm)
+                val d=AlertDialog.Builder(activity).setTitle(bi("Asignar conductor","Assign driver")).setView(body).setNegativeButton(tr("Cancelar"),null).setPositiveButton(tr("Guardar"),null).create()
+                d.setOnShowListener{d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                    val value=alias.text.toString().trim()
+                    if(value.isEmpty()||!confirm.isChecked){alias.error=bi("Alias y autorización requeridos","Alias and permission required");return@setOnClickListener}
+                    if(!active()){d.dismiss();return@setOnClickListener}
+                    d.dismiss();load({api.assignDriver(token,vehicle,value)}){drivers(vehicle,name)}
+                }}
+                d.show()
+            }
+            if(current!=null)dialog.setNeutralButton(bi("Finalizar","End")){_,_->
+                AlertDialog.Builder(activity).setMessage(bi("¿Finalizar la asignación actual?","End the current assignment?"))
+                    .setNegativeButton(tr("Cancelar"),null).setPositiveButton(bi("Finalizar","End")){_,_->load({api.assignDriver(token,vehicle,null)}){drivers(vehicle,name)}}.show()
+            }
+            dialog.show()
         }
     }
     private fun documentReminder() {

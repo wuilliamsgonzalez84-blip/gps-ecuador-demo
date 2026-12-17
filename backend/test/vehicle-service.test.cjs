@@ -75,3 +75,19 @@ test('trip list cap retains total and signals the limit',()=>{
  assert.equal(r.trips.length,200);
  assert.equal(r.tripsLimited,true);
 });
+
+const {validateDriverAssignment,reportBounds}=require('../vehicle-service-routes.cjs');
+test('manual driver alias validation and UTC report boundaries',()=>{
+ assert.deepEqual(validateDriverAssignment({vehicleId:1,driverAlias:' Driver A ',customerId:99}),{vehicleId:1,driverAlias:'Driver A'});
+ assert.deepEqual(validateDriverAssignment({vehicleId:1,driverAlias:null}),{vehicleId:1,driverAlias:null});
+ assert.equal(validateDriverAssignment({vehicleId:1,driverAlias:'a\nb'}),null);
+ assert.equal(validateDriverAssignment({vehicleId:1}),null);
+ const weekly=reportBounds('weekly',new Date('2026-12-16T18:00:00Z'));
+ assert.equal(weekly.start.toISOString(),'2026-12-07T00:00:00.000Z');
+ assert.equal(weekly.end.toISOString(),'2026-12-14T00:00:00.000Z');
+ assert.equal(weekly.next.toISOString(),'2026-12-21T00:00:00.000Z');
+ const monthly=reportBounds('monthly',new Date('2027-01-01T00:00:00Z'));
+ assert.equal(monthly.start.toISOString(),'2026-12-01T00:00:00.000Z');
+ assert.equal(monthly.next.toISOString(),'2027-02-01T00:00:00.000Z');
+ assert.throws(()=>reportBounds('daily',new Date()));
+});

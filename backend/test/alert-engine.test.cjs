@@ -60,3 +60,38 @@ test('voltage thresholds require two valid samples, hysteresis and distinguish i
  assert.deepEqual(run(evaluateVoltage,{kind:'internal_battery',voltageLimitMv:3500},samples([[12000,3400],[12000,3400],[12000,3600],[12000,3600]])).events,['gps_battery_low','gps_battery_restored']);
  assert.deepEqual(run(evaluateVoltage,{kind:'external_power',voltageLimitMv:2000},samples([[null,0],[null,0]])).events,[]);
 });
+
+const {validateSchedule,scheduleWindow,evaluateScheduledGeofence}=require('../lib/alert-engine.cjs');
+test('weekly schedule validates time zone and ISO days; overnight belongs to start day',()=>{
+ const s={timeZone:'America/Guayaquil',days:[1],startMinute:22*60,endMinute:6*60};
+ assert.ok(validateSchedule(s));
+ assert.equal(validateSchedule({...s,days:[1,1]}),null);
+ assert.equal(validateSchedule({...s,timeZone:'invalid'}),null);
+ assert.equal(validateSchedule({...s,endMinute:s.startMinute}),null);
+ assert.equal(scheduleWindow(s,Date.parse('2026-12-15T03:00:00Z')),'2026-12-14');
+ assert.equal(scheduleWindow(s,Date.parse('2026-12-15T10:59:00Z')),'2026-12-14');
+ assert.equal(scheduleWindow(s,Date.parse('2026-12-15T11:00:00Z')),null);
+ assert.equal(scheduleWindow(s,Date.parse('2026-12-16T03:00:00Z')),null);
+});
+test('scheduled geofence does not infer a crossing from inactive window',()=>{
+ const rule={latitude:0,longitude:0,radiusMeters:300,schedule:{timeZone:'UTC',days:[1,2],startMinute:60,endMinute:120}};
+ let state=null,events=[];
+ function observe(stamp,latitude,delay=0){
+  const ms=Date.parse(stamp);const result=evaluateScheduledGeofence(rule,state,{latitude,longitude:0,recordedAt:new Date(ms)},ms+delay);
+  state=result.state;if(result.event)events.push(result.event.type);
+ }
+ observe('2026-12-14T00:59:00Z',0);
+ observe('2026-12-14T01:00:00Z',.01);
+ observe('2026-12-14T01:00:30Z',.01);
+ observe('2026-12-14T01:01:00Z',0);
+ observe('2026-12-14T01:01:30Z',0);
+ assert.deepEqual(events,['geofence_enter']);
+ observe('2026-12-14T01:59:45Z',.01,20000);
+ assert.equal(state.window,null);
+ observe('2026-12-15T01:00:00Z',.01);
+ observe('2026-12-15T01:00:30Z',.01);
+ assert.deepEqual(events,['geofence_enter']);
+ // Out-of-order inactive position must not destroy the new baseline.
+ observe('2026-12-14T01:59:50Z',0);
+ assert.equal(state.window,'2026-12-15');
+});

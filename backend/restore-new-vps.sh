@@ -75,6 +75,7 @@ rollback(){
 }
 trap rollback EXIT
 install -m 644 "$src/package.json" "$src/package-lock.json" "$src/"customer-server.cjs "$src/"customer-routes.cjs "$src/"alert-routes.cjs "$src/"vehicle-service-routes.cjs "$src/"commercial-routes.cjs "$src/"share-routes.cjs "$src/"recovery-routes.cjs "$src/"push-routes.cjs "$src/"fleet-access-routes.cjs "$src/"billing-routes.cjs "$stage/"
+install -m 644 "$src/customer-portal.html" "$src/customer-portal.js" "$src/customer-portal.webmanifest" "$src/customer-portal-icon.png" "$stage/"
 install -m 644 "$src/lib/alert-engine.cjs" "$src/lib/trip-stats.cjs" "$stage/lib/"
 (cd "$stage"; npm ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error; find . -path './node_modules' -prune -o -name '*.cjs' -type f -print0 | xargs -0 -n1 node --check)
 # The runtime user must be able to read newly installed dependencies despite root's restrictive umask.
@@ -118,6 +119,13 @@ GRANT INSERT ON public.positions, public.customer_sessions TO gps_customer;
 GRANT UPDATE (revoked_at) ON public.customer_sessions TO gps_customer;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.vehicle_maintenance TO gps_customer;
 GRANT USAGE, SELECT ON SEQUENCE public.vehicle_maintenance_id_seq TO gps_customer;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.vehicle_driver_assignments TO gps_customer;
+GRANT USAGE, SELECT ON SEQUENCE public.vehicle_driver_assignments_id_seq TO gps_customer;
+GRANT SELECT,INSERT,UPDATE,DELETE ON public.vehicle_report_subscriptions,public.vehicle_scheduled_reports TO gps_customer;
+GRANT USAGE,SELECT ON SEQUENCE public.vehicle_report_subscriptions_id_seq,public.vehicle_scheduled_reports_id_seq TO gps_customer;
+GRANT SELECT,INSERT,UPDATE,DELETE ON public.customer_support_tickets TO gps_customer;
+GRANT USAGE,SELECT ON SEQUENCE public.customer_support_tickets_id_seq TO gps_customer;
+GRANT SELECT,INSERT ON public.customer_referral_codes,public.customer_referrals TO gps_customer;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.vehicle_alert_rules TO gps_customer;
 GRANT SELECT ON public.vehicle_alert_events TO gps_customer;
 GRANT UPDATE (read_at) ON public.vehicle_alert_events TO gps_customer;

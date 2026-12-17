@@ -98,8 +98,18 @@ class AlertsPanel(
             builder.setPositiveButton(tr("Actualizar")) { _, _ -> inbox() }.setNegativeButton(tr("Cerrar"), null).show()
         }
     }
+    private var scheduleSupported=false
+    private fun clock(min:Int)=String.format(java.util.Locale.US,"%02d:%02d",min/60,min%60)
+    private fun minute(value:String):Int? {
+        val pieces=value.trim().split(":")
+        if(pieces.size!=2||pieces[0].length!=2||pieces[1].length!=2)return null
+        val h=pieces[0].toIntOrNull() ?: return null
+        val m=pieces[1].toIntOrNull() ?: return null
+        return if(h in 0..23&&m in 0..59) h*60+m else null
+    }
     private fun rules() {
         load({ Pair(api.alertRules(token), api.vehicles(token)) }) { pair ->
+            scheduleSupported=pair.first.optBoolean("scheduledGeofences")
             val rows = entries(pair.first.optJSONArray("rules") ?: JSONArray())
             val vehicles = entries(pair.second.optJSONArray("vehicles") ?: JSONArray())
             val items = rows.map { r ->
@@ -110,7 +120,7 @@ class AlertsPanel(
                     "watch" -> tr("Vigilancia de movimiento")
                     "tow" -> tr("Posible remolque")
                     "external_power", "internal_battery" -> "${r.optInt("voltageLimitMv")} mV"
-                    else -> "${r.optInt("radiusMeters")} m"
+                    else -> "${r.optInt("radiusMeters")} m"+(r.optJSONObject("schedule")?.let{ " · ${clock(it.optInt("startMinute"))}–${clock(it.optInt("endMinute"))}" } ?: "")
                 }
                 bi("${r.optString("name")} · $setting\nVehículo ${r.optLong("vehicleId")} · ${if (r.optBoolean("enabled")) "Activa" else "Pausada"}","${r.optString("name")} · $setting\nVehicle ${r.optLong("vehicleId")} · ${if (r.optBoolean("enabled")) "Enabled" else "Paused"}")
             }.toTypedArray()
@@ -269,6 +279,11 @@ class AlertsPanel(
                 else -> previous?.optInt("radiusMeters")?.toString() ?: "300"
             },
             InputType.TYPE_CLASS_NUMBER)
+        var scheduled:CheckBox?=null
+        var startField:EditText?=null
+        var endField:EditText?=null
+        var zoneField:EditText?=null
+        val dayChecks=mutableListOf<CheckBox>()
         var lat: EditText? = null
         var lon: EditText? = null
         if (kind == "geofence") {
@@ -295,6 +310,26 @@ class AlertsPanel(
                 }
             })
             body.addView(TextView(activity).apply { text = tr("También puedes introducir las coordenadas manualmente.") })
+            if(scheduleSupported){
+                val old=previous?.optJSONObject("schedule")
+                scheduled=CheckBox(activity).apply { text=bi("Solo en días y horarios seleccionados","Only on selected days and hours");isChecked=old!=null }
+                body.addView(scheduled)
+                val selectedDays=old?.optJSONArray("days")
+                val days=(0 until (selectedDays?.length()?:0)).map{selectedDays!!.optInt(it)}
+                val labels=listOf(bi("Lunes","Monday"),bi("Martes","Tuesday"),bi("Miércoles","Wednesday"),bi("Jueves","Thursday"),bi("Viernes","Friday"),bi("Sábado","Saturday"),bi("Domingo","Sunday"))
+                labels.forEachIndexed { i,label ->
+                    val check=CheckBox(activity).apply{text=label;isChecked=if(old==null)i<5 else i+1 in days}
+                    dayChecks.add(check);body.addView(check)
+                }
+                startField=field(bi("Inicio (HH:mm, 24 h)","Start (HH:mm, 24 h)"),clock(old?.optInt("startMinute")?:480),InputType.TYPE_CLASS_TEXT)
+                endField=field(bi("Fin (HH:mm, 24 h)","End (HH:mm, 24 h)"),clock(old?.optInt("endMinute")?:1080),InputType.TYPE_CLASS_TEXT)
+                zoneField=field(bi("Zona horaria (ej. America/Guayaquil)","Time zone (e.g. America/Guayaquil)"),old?.optString("timeZone")?:java.util.TimeZone.getDefault().id,InputType.TYPE_CLASS_TEXT)
+                body.addView(TextView(activity).apply{text=bi("Si el fin es anterior al inicio, el horario termina al día siguiente. Empezar un horario no genera una alerta por sí solo.","If end precedes start, the schedule ends the next day. Opening a window does not itself trigger an alert.")})
+                val fields=dayChecks.toList()+listOfNotNull(startField,endField,zoneField)
+                fun showFields(on:Boolean){fields.forEach{it.isEnabled=on}}
+                showFields(scheduled?.isChecked==true)
+                scheduled?.setOnCheckedChangeListener{_,checked->showFields(checked)}
+            }
         }
         if (kind == "signal") body.addView(TextView(activity).apply {
             text = tr("Se activa tras el primer reporte GPS válido. No confirma que la SIM esté desconectada.")
@@ -330,6 +365,18 @@ class AlertsPanel(
                     if (x == null || !x.isFinite() || x !in -90.0..90.0) { lat?.error = tr("Latitud inválida"); return@setOnClickListener }
                     if (y == null || !y.isFinite() || y !in -180.0..180.0) { lon?.error = tr("Longitud inválida"); return@setOnClickListener }
                     json.put("latitude", x).put("longitude", y).put("radiusMeters", n)
+                    if(scheduleSupported){
+                        if(scheduled?.isChecked==true){
+                            val start=minute(startField?.text.toString());val end=minute(endField?.text.toString())
+                            if(start==null){startField?.error=bi("Hora inválida","Invalid time");return@setOnClickListener}
+                            if(end==null||end==start){endField?.error=bi("Hora inválida o igual al inicio","Invalid time or same as start");return@setOnClickListener}
+                            val days=dayChecks.mapIndexedNotNull{i,c->if(c.isChecked)i+1 else null}
+                            val zone=zoneField?.text.toString().trim()
+                            if(days.isEmpty()){message(bi("Selecciona al menos un día.","Select at least one day."));return@setOnClickListener}
+                            if(zone.length>80||zone !in ZoneId.getAvailableZoneIds()){zoneField?.error=bi("Usa una zona horaria válida","Use a valid time zone");return@setOnClickListener}
+                            json.put("schedule",JSONObject().put("days",JSONArray(days)).put("startMinute",start).put("endMinute",end).put("timeZone",zone))
+                        }else json.put("schedule",JSONObject.NULL)
+                    }
                 }
                 dialog.dismiss()
                 load({ api.saveAlertRule(token, json, previous?.optLong("id")) }) { rules() }

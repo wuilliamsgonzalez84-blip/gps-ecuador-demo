@@ -35,6 +35,41 @@ function advance(previous, observed, stamp, now, options){
  const event=base.current===null?(before.current===null&&options.initial===observed?options.events[observed]:null):options.events[observed]||null;
  return {state:{current:observed,pending:null,count:0,lastAt:stamp},event:event?{type:event,recordedAt:new Date(stamp).toISOString()}:null};
 }
+// A schedule is a repeating local-time window; overnight windows belong to their start day.
+function validateSchedule(s){
+ if(!s||typeof s!=='object'||Array.isArray(s)||typeof s.timeZone!=='string'||s.timeZone.length>80||
+   !Array.isArray(s.days)||s.days.length<1||s.days.length>7||s.days.some(d=>!Number.isInteger(d)||d<1||d>7)||
+   new Set(s.days).size!==s.days.length||!Number.isInteger(s.startMinute)||!Number.isInteger(s.endMinute)||
+   s.startMinute<0||s.startMinute>=1440||s.endMinute<0||s.endMinute>=1440||s.startMinute===s.endMinute)return null;
+ try{const f=new Intl.DateTimeFormat('en-CA',{timeZone:s.timeZone});
+  return {timeZone:f.resolvedOptions().timeZone,days:[...s.days].sort((a,b)=>a-b),startMinute:s.startMinute,endMinute:s.endMinute};
+ }catch(_){return null;}
+}
+function scheduleWindow(s,stamp){
+ const valid=validateSchedule(s);if(!valid||!Number.isFinite(stamp))return null;
+ const f=new Intl.DateTimeFormat('en-CA',{timeZone:valid.timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+ const p=Object.fromEntries(f.formatToParts(new Date(stamp)).map(x=>[x.type,x.value]));
+ let day=new Date(Date.UTC(Number(p.year),Number(p.month)-1,Number(p.day)));
+ const min=Number(p.hour)*60+Number(p.minute),start=valid.startMinute,end=valid.endMinute;
+ if(start<end){if(min<start||min>=end)return null;}
+ else if(min<end)day=new Date(day.getTime()-86400000);
+ else if(min<start)return null;
+ const iso=day.getUTCDay()||7;
+ return valid.days.includes(iso)?day.toISOString().slice(0,10):null;
+}
+function evaluateScheduledGeofence(rule,previous,position,now=Date.now()){
+ if(rule.schedule==null)return evaluateGeofence(rule,previous,position,now);
+ const stamp=timestamp(position?.recordedAt);
+ if(!Number.isFinite(stamp)||stamp>now+FUTURE_MS||now-stamp>MAX_AGE_MS||
+   (previous?.lastAt!=null&&stamp<=previous.lastAt))return {state:previous,event:null};
+ const window=scheduleWindow(rule.schedule,stamp);
+ // Never send a delayed crossing after the window closes. Re-establish baseline
+ // when a window reopens, even if no positions were received while inactive.
+ if(window===null||window!==scheduleWindow(rule.schedule,now))
+   return {state:{current:null,pending:null,count:0,lastAt:stamp,window:null},event:null};
+ const result=evaluateGeofence(rule,previous?.window===window?previous:null,position,now);
+ return {...result,state:{...result.state,window}};
+}
 function evaluateGeofence(rule,previous,position,now=Date.now()){
  if(!rule||!coordinate(rule.latitude,rule.longitude)||!Number.isFinite(rule.radiusMeters)||
     rule.radiusMeters<100||rule.radiusMeters>50000)throw Error('Invalid geofence');
@@ -80,4 +115,4 @@ function evaluateVoltage(rule,previous,position,now=Date.now()){
   {low:'external_voltage_low',normal:'external_voltage_restored'}:
   {low:'gps_battery_low',normal:'gps_battery_restored'}});
 }
-module.exports={distanceMeters,evaluateGeofence,evaluateSpeed,evaluateIo,evaluateVoltage};
+module.exports={distanceMeters,evaluateGeofence,evaluateScheduledGeofence,validateSchedule,scheduleWindow,evaluateSpeed,evaluateIo,evaluateVoltage};

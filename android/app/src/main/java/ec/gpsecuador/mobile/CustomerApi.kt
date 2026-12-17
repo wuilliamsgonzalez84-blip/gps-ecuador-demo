@@ -81,6 +81,27 @@ class CustomerApi(private val baseUrl: String) {
     }
     fun tripSummary(token: String, vehicleId: Long, from: String, to: String, zone: String = java.util.TimeZone.getDefault().id.let { if (it.startsWith("GMT+") || it.startsWith("GMT-") || it.startsWith("+") || it.startsWith("-")) "UTC" else it }): JSONObject =
         request("/api/customer/trip-summary?vehicleId=$vehicleId&from=${URLEncoder.encode(from, "UTF-8")}&to=${URLEncoder.encode(to, "UTF-8")}&tz=${URLEncoder.encode(zone, "UTF-8")}", token = token)
+    fun tickets(token:String):JSONObject=request("/api/customer/support/tickets",token=token)
+    fun createTicket(token:String,subject:String,message:String):JSONObject =
+        request("/api/customer/support/tickets","POST",JSONObject().put("subject",subject).put("message",message),token)
+    fun replyTicket(token:String,id:Long,reply:String){request("/api/customer/support/tickets/$id/reply","POST",JSONObject().put("reply",reply),token)}
+    fun closeTicket(token:String,id:Long){request("/api/customer/support/tickets/$id/close","POST",token=token)}
+    fun deleteTicket(token:String,id:Long){request("/api/customer/support/tickets/$id","DELETE",token=token)}
+    fun referrals(token:String):JSONObject=request("/api/customer/referrals",token=token)
+    fun createReferralCode(token:String):JSONObject=request("/api/customer/referrals/code","POST",token=token)
+    fun claimReferralCode(token:String,code:String):JSONObject=request("/api/customer/referrals/claim","POST",JSONObject().put("code",code),token)
+    fun reportSubscriptions(token:String):JSONObject=request("/api/customer/report-subscriptions",token=token)
+    fun scheduledReports(token:String):JSONObject=request("/api/customer/scheduled-reports",token=token)
+    fun subscribeReport(token:String,vehicleId:Long,frequency:String):JSONObject =
+        request("/api/customer/report-subscriptions","POST",JSONObject().put("vehicleId",vehicleId).put("frequency",frequency),token)
+    fun cancelReport(token:String,id:Long){request("/api/customer/report-subscriptions/$id","DELETE",token=token)}
+    fun driverAssignments(token:String, vehicleId:Long):JSONObject =
+        request("/api/customer/driver-assignments?vehicleId=$vehicleId",token=token)
+    fun assignDriver(token:String,vehicleId:Long,alias:String?):JSONObject =
+        request("/api/customer/driver-assignments","POST",JSONObject().put("vehicleId",vehicleId).put("driverAlias",alias?:JSONObject.NULL),token)
+    fun deleteDriverAssignment(token:String,id:Long) {
+        request("/api/customer/driver-assignments/$id","DELETE",token=token)
+    }
     fun maintenance(token: String): JSONObject = request("/api/customer/maintenance", token = token)
     fun saveMaintenance(token: String, item: JSONObject, id: Long? = null): JSONObject =
         if (id == null) request("/api/customer/maintenance", "POST", item, token)

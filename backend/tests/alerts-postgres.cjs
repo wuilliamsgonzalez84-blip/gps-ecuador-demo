@@ -7,6 +7,7 @@ const crypto=require('node:crypto');
 const express=require('express');
 const {Pool}=require('pg');
 const routes=require('../customer-routes.cjs');
+const {generateDueReports}=require('../vehicle-service-routes.cjs');
 const {evaluateVehicleAlerts}=require('../lib/alert-store.cjs');
 const {recordFreshGps,scanSignalAlerts}=require('../lib/signal-monitor.cjs');
 if(process.env.PGDATABASE!=='gps_alerts_test'||process.env.GPS_DISPOSABLE_DB!=='yes')throw Error('Disposable test DB required');
@@ -46,6 +47,9 @@ async function main(){
    GRANT USAGE,SELECT ON SEQUENCE customer_accounts_id_seq,customer_sessions_id_seq,vehicles_id_seq,devices_id_seq,admin_audit_id_seq,customer_fleets_id_seq TO gps_customer;
    GRANT SELECT,INSERT,UPDATE,DELETE ON vehicle_maintenance TO gps_customer;
    GRANT USAGE,SELECT ON SEQUENCE vehicle_maintenance_id_seq TO gps_customer;
+   GRANT SELECT,INSERT,UPDATE,DELETE ON vehicle_driver_assignments,vehicle_report_subscriptions,vehicle_scheduled_reports,customer_support_tickets TO gps_customer;
+   GRANT USAGE,SELECT ON SEQUENCE vehicle_driver_assignments_id_seq,vehicle_report_subscriptions_id_seq,vehicle_scheduled_reports_id_seq,customer_support_tickets_id_seq TO gps_customer;
+   GRANT SELECT,INSERT ON customer_referral_codes,customer_referrals TO gps_customer;
    GRANT SELECT,INSERT,UPDATE,DELETE ON vehicle_alert_rules TO gps_customer;
    GRANT SELECT ON vehicle_alert_events TO gps_customer;
    GRANT UPDATE(read_at) ON vehicle_alert_events TO gps_customer;
@@ -211,6 +215,68 @@ async function main(){
  assert.equal(await scanSignalAlerts(receiver,resumed),1);
  assert.equal((await request('/alerts')).body.alerts[0].kind,'gps_report_restored');
  assert.equal((await request('/alerts',1)).body.alerts.length,0);
+ // New conditional geofence contract; older clients may edit without clearing a schedule.
+ const vehicle=Number(vehicles[0].id);
+ const zone={vehicleId:vehicle,name:'Horario fixture',kind:'geofence',enabled:true,latitude:0,longitude:0,radiusMeters:300,
+  schedule:{timeZone:'America/Guayaquil',days:[1,2,3],startMinute:480,endMinute:1080}};
+ const zoneCreated=await request('/alert-rules',0,'POST',zone);
+ assert.equal(zoneCreated.status,201);assert.deepEqual(zoneCreated.body.schedule,zone.schedule);
+ const zonePath='/alert-rules/'+zoneCreated.body.id;
+ const {schedule,...legacyZone}=zone;
+ assert.deepEqual((await request(zonePath,0,'PUT',{...legacyZone,name:'Horario editado'})).body.schedule,zone.schedule);
+ assert.equal((await request(zonePath,1,'PUT',zone)).status,404);
+ assert.equal((await request(zonePath,0,'PUT',{...zone,schedule:null})).body.schedule,null);
+ assert.equal((await request('/alert-rules')).body.scheduledGeofences,true);
+ assert.equal((await request('/alert-rules',0,'POST',{...zone,schedule:{...zone.schedule,days:[9]}})).status,400);
+ assert.equal((await request(zonePath,0,'DELETE')).status,204);
+ // Driver assignments never cross customer access boundaries.
+ const drivers='/driver-assignments?vehicleId='+vehicle;
+ assert.equal((await request(drivers,1)).status,404);
+ assert.equal((await request('/driver-assignments',1,'POST',{vehicleId:vehicle,driverAlias:'Other'})).status,404);
+ const first=await request('/driver-assignments',0,'POST',{vehicleId:vehicle,driverAlias:'A'});
+ assert.equal(first.status,200);assert.equal(first.body.assignment.driverAlias,'A');
+ const second=await request('/driver-assignments',0,'POST',{vehicleId:vehicle,driverAlias:'B'});
+ assert.equal(second.status,200);
+ const assignments=(await request(drivers)).body.assignments;
+ assert.equal(assignments.length,2);assert.equal(assignments[0].driverAlias,'B');assert.equal(assignments[0].endedAt,null);assert.ok(assignments[1].endedAt);
+ assert.equal((await request('/driver-assignments/'+assignments[1].id,1,'DELETE')).status,404);
+ assert.equal((await request('/driver-assignments',0,'POST',{vehicleId:vehicle,driverAlias:null})).status,200);
+ // Report subscription, generation, deduplication and private inbox.
+ assert.equal((await request('/report-subscriptions',1,'POST',{vehicleId:vehicle,frequency:'weekly'})).status,404);
+ const subscribed=await request('/report-subscriptions',0,'POST',{vehicleId:vehicle,frequency:'weekly'});
+ assert.equal(subscribed.status,201);
+ const dueTime=new Date('2026-12-21T00:00:00Z');
+ await root.query('UPDATE vehicle_report_subscriptions SET next_due=$2 WHERE id=$1',[subscribed.body.id,dueTime]);
+ assert.equal(await generateDueReports(customer,new Date('2026-12-21T00:05:00Z')),1);
+ assert.equal(await generateDueReports(customer,new Date('2026-12-21T00:06:00Z')),0);
+ assert.equal((await request('/scheduled-reports')).body.reports.length,1);
+ assert.equal((await request('/scheduled-reports',1)).body.reports.length,0);
+ assert.equal((await request('/report-subscriptions/'+subscribed.body.id,1,'DELETE')).status,404);
+ // Support requests are private; only admin may answer.
+ const ticket=await request('/support/tickets',0,'POST',{subject:'Prueba',message:'Consulta de prueba'});
+ assert.equal(ticket.status,201);
+ assert.equal((await request('/support/tickets',1)).body.tickets.length,0);
+ assert.equal((await request('/support/tickets',2)).body.canRespond,true);
+ assert.equal((await request('/support/tickets/'+ticket.body.id+'/reply',1,'POST',{reply:'No'})).status,403);
+ assert.equal((await request('/support/tickets/'+ticket.body.id+'/reply',2,'POST',{reply:'Respuesta'})).status,204);
+ assert.equal((await request('/support/tickets')).body.tickets[0].reply,'Respuesta');
+ assert.equal((await request('/support/tickets/'+ticket.body.id+'/close',1,'POST')).status,404);
+ assert.equal((await request('/support/tickets/'+ticket.body.id+'/close',0,'POST')).status,204);
+ assert.equal((await request('/support/tickets/'+ticket.body.id,0,'DELETE')).status,204);
+ // Referral identifiers never expose referred customer details or create rewards.
+ const referral=await request('/referrals/code',0,'POST');
+ assert.match(referral.body.code,/^[A-F0-9]{18}$/);
+ assert.equal((await request('/referrals/claim',0,'POST',{code:referral.body.code})).status,409);
+ assert.equal((await request('/referrals/claim',1,'POST',{code:referral.body.code})).status,201);
+ assert.equal((await request('/referrals/claim',1,'POST',{code:referral.body.code})).status,409);
+ assert.equal((await request('/referrals')).body.referredCount,1);
+ // The public portal only serves the static login shell and scoped script.
+ const portal=await fetch(url+'/portal');
+ assert.equal(portal.status,200);assert.match(portal.headers.get('content-security-policy'),/frame-ancestors 'none'/);
+ assert.match(await portal.text(),/Accede a tus vehículos/);
+ assert.equal((await fetch(url+'/portal.js')).status,200);
+ assert.equal((await fetch(url+'/portal-icon.png')).status,200);
+ assert.equal((await (await fetch(url+'/portal.webmanifest')).json()).display,'standalone');
  const service={vehicleId:Number(vehicles[0].id),name:'Aceite',dueDate:'2027-01-01',dueOdometerKm:10000,currentOdometerKm:9700};
  assert.equal((await request('/maintenance',1,'POST',service)).status,403);
  const maintenance=await request('/maintenance',0,'POST',service);
@@ -226,6 +292,8 @@ async function main(){
  assert.equal((await request('/alert-rules')).body.rules.length,0);
  assert.equal((await request('/share/lookup',null,'POST',{token:revokedShare.body.token})).status,404);
  assert.equal((await request('/maintenance')).body.items.length,0);
+ assert.equal((await request(drivers)).status,404);
+ assert.equal((await request('/scheduled-reports')).body.reports.length,0);
  assert.equal((await request('/alerts')).body.alerts.length,0);
  // Commercial management, activation and recovery against real PostgreSQL roles.
  assert.equal((await request('/admin/customers',0,'POST',{email:'new@example.test'})).status,403);

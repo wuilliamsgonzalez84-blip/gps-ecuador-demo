@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 const {Pool} = require('pg');
 const customerRoutes = require('./customer-routes.cjs');
 const {createFcmSender,dispatchPush}=require('./push-routes.cjs');
+const {generateDueReports}=require('./vehicle-service-routes.cjs');
 const required=['PGHOST','PGDATABASE','PGUSER','PGPASSWORD'];
 if(required.some(k=>!process.env[k])) throw Error('Missing PostgreSQL configuration');
 const port=Number(process.env.CUSTOMER_API_PORT||8091);
@@ -46,6 +47,9 @@ app.post(['/api/customer/login','/api/customer/setup-password'],express.json({li
 let sender=null;try{sender=createFcmSender();}catch{console.error('Push configuration unavailable');}
 app.use('/api/customer',customerRoutes(db,{pushEnabled:!!sender}));
 let dispatching=false;const pushTimer=setInterval(async()=>{if(!sender||dispatching)return;dispatching=true;try{await dispatchPush(db,sender);}catch{console.error('Push dispatch unavailable');}finally{dispatching=false;}},15000);pushTimer.unref();
+let generatingReports=false;
+async function reportsTick(){if(generatingReports)return;generatingReports=true;try{await generateDueReports(db);}catch{console.error('Scheduled reports unavailable');}finally{generatingReports=false;}}
+const reportTimer=setInterval(reportsTick,300000);reportTimer.unref();
 app.use((_req,res)=>res.status(404).json({error:'Not found'}));
 app.use((err,_req,res,_next)=>res.status(err?.status===413?413:400).json({error:'Invalid request'}));
 const server=app.listen(port,'127.0.0.1',()=>console.log('Customer API on localhost:'+port));

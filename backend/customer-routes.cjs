@@ -1,6 +1,7 @@
 'use strict';
 const express=require('express');
 const crypto=require('node:crypto');
+const path=require('node:path');
 const {mountAlertRoutes}=require('./alert-routes.cjs');
 const {mountVehicleServiceRoutes}=require('./vehicle-service-routes.cjs');
 const {mountSetupRoute,mountCommercialRoutes}=require('./commercial-routes.cjs');
@@ -16,6 +17,13 @@ async function verify(password,stored){const [salt,expected]=String(stored).spli
 function createCustomerRoutes(db,options={}){
   const router=express.Router();
   router.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('X-Content-Type-Options','nosniff');next()});
+  router.get('/portal',(_req,res)=>{
+    res.set({'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','X-Robots-Tag':'noindex, nofollow','Permissions-Policy':'geolocation=(), camera=(), microphone=()'});
+    res.sendFile(path.join(__dirname,'customer-portal.html'));
+  });
+  router.get('/portal.js',(_req,res)=>{res.type('application/javascript').sendFile(path.join(__dirname,'customer-portal.js'));});
+  router.get('/portal.webmanifest',(_req,res)=>{res.type('application/manifest+json').sendFile(path.join(__dirname,'customer-portal.webmanifest'));});
+  router.get('/portal-icon.png',(_req,res)=>{res.type('image/png').sendFile(path.join(__dirname,'customer-portal-icon.png'));});
   const billing=options.billingProvider===undefined?stripeTestProvider():options.billingProvider;
   mountBillingPublic(router,db,billing);
   mountSetupRoute(router,db);

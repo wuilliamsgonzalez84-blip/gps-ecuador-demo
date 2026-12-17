@@ -1,0 +1,78 @@
+'use strict';
+(()=>{
+ const base='/api/customer',el=id=>document.getElementById(id);
+ let token=null,epoch=0,busy=false;
+ const stamp=x=>{const d=new Date(x);return x&&Number.isFinite(+d)?d.toLocaleString('es-EC'):'No disponible';};
+ const num=(x,suffix='')=>typeof x==='number'&&Number.isFinite(x)?x.toFixed(2)+suffix:'No disponible';
+ const labels={geofence_enter:'Entrada de zona',geofence_exit:'Salida de zona',speed_exceeded:'Exceso de velocidad',gps_report_missing:'Sin reportes',gps_report_restored:'Reportes recuperados',ignition_on:'Encendido',ignition_off:'Apagado',watch_movement:'Movimiento',possible_tow:'Posible remolque',external_voltage_low:'Alimentación baja',external_voltage_restored:'Alimentación recuperada',gps_battery_low:'Batería GPS baja',gps_battery_restored:'Batería GPS recuperada',due:'Vencido',soon:'Próximo',completed:'Completado',scheduled:'Programado',odometer_unknown:'Falta odómetro'};
+ function closeLocal(message=''){
+  token=null;epoch++;busy=false;el('auth').hidden=false;el('dashboard').hidden=true;el('logout').hidden=true;el('login').disabled=false;el('refresh').disabled=false;el('password').value='';el('email').value='';el('loginNotice').textContent=message;el('vehicles').replaceChildren();clearDetails();
+ }
+ function clearDetails(){
+  for(const id of ['history','alerts','maintenance'])el(id).replaceChildren();
+  for(const id of ['positionStatus','positionDetails','summary','driver','notice'])el(id).textContent='';
+  el('distance').textContent='—';el('mapLink').hidden=true;el('mapLink').removeAttribute('href');
+ }
+ async function api(path,method='GET',body,secret=token){
+  const r=await fetch(base+path,{method,cache:'no-store',credentials:'omit',redirect:'error',headers:{...(secret?{Authorization:'Bearer '+secret}:{}),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+  if(!r.ok){const e=Error('HTTP '+r.status);e.status=r.status;throw e;}
+  return r.status===204?null:r.json();
+ }
+ function table(id,rows,empty){
+  const node=el(id);node.replaceChildren();
+  if(!rows.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=4;td.textContent=empty;tr.append(td);node.append(tr);return;}
+  for(const row of rows){const tr=document.createElement('tr');for(const cell of row){const td=document.createElement('td');td.textContent=String(cell??'—');tr.append(td);}node.append(tr);}
+ }
+ async function refresh(){
+  if(!token||busy)return;
+  const run=epoch,secret=token;busy=true;el('refresh').disabled=true;clearDetails();el('notice').textContent='Consultando datos…';
+  try{
+   const prior=el('vehicles').value;
+   const v=await api('/vehicles','GET',undefined,secret);
+   if(run!==epoch)return;
+   el('vehicles').replaceChildren();
+   (v.vehicles||[]).forEach(x=>{const o=document.createElement('option');o.value=String(x.id);o.textContent=x.name;el('vehicles').append(o);});
+   if(v.vehicles?.some(x=>String(x.id)===prior))el('vehicles').value=prior;
+   const vehicle=Number(el('vehicles').value);
+   if(!vehicle){el('notice').textContent='No tienes vehículos autorizados.';return;}
+   const days=Number(el('period').value),to=new Date(),from=new Date(+to-days*86400000),query=new URLSearchParams({vehicleId:String(vehicle),from:from.toISOString(),to:to.toISOString()});
+   const zone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
+   const result=await Promise.allSettled([api('/positions','GET',undefined,secret),api('/history?'+query,'GET',undefined,secret),api('/trip-summary?'+query+'&tz='+encodeURIComponent(zone),'GET',undefined,secret),api('/alerts','GET',undefined,secret),api('/maintenance','GET',undefined,secret),api('/driver-assignments?vehicleId='+vehicle,'GET',undefined,secret)]);
+   if(run!==epoch)return;
+   if(result.some(r=>r.status==='rejected'&&r.reason?.status===401)){closeLocal('Tu sesión expiró.');return;}
+   // Vehicle permissions may have changed: do not preserve previous private data.
+   const value=i=>result[i].status==='fulfilled'?result[i].value:null;
+   const pos=value(0)?.positions?.find(x=>x.vehicleId===vehicle);
+   if(pos){
+    const seconds=(Date.now()-Date.parse(pos.recordedAt))/1000;
+    el('positionStatus').textContent=Number.isFinite(seconds)&&seconds>=0&&seconds<=120?'Reporte reciente':'Reporte no reciente';
+    el('positionDetails').textContent=stamp(pos.recordedAt)+' · '+num(pos.speedKmh,' km/h')+' · '+num(pos.latitude)+', '+num(pos.longitude);
+    if(typeof pos.latitude==='number'&&typeof pos.longitude==='number'&&Math.abs(pos.latitude)<=90&&Math.abs(pos.longitude)<=180){
+     el('mapLink').href='https://www.openstreetmap.org/?mlat='+encodeURIComponent(pos.latitude)+'&mlon='+encodeURIComponent(pos.longitude)+'#map=16/'+encodeURIComponent(pos.latitude)+'/'+encodeURIComponent(pos.longitude);el('mapLink').hidden=false;
+    }
+   }else el('positionStatus').textContent='Sin posición disponible';
+   const summary=value(2);
+   if(summary){el('distance').textContent=summary.connectedSeconds>0?num(summary.distanceKm,' km'):'No disponible';el('summary').textContent=(summary.points??0)+' posiciones · '+Math.round((summary.movingSeconds??0)/60)+' min de movimiento · '+(summary.gaps??0)+' saltos omitidos'+(summary.partial?' · cobertura parcial':'');}
+   else el('summary').textContent='Estadísticas no disponibles para este vehículo.';
+   table('history',(value(1)?.positions||[]).map(x=>[stamp(x.recordedAt),typeof x.latitude==='number'?x.latitude.toFixed(5):'—',typeof x.longitude==='number'?x.longitude.toFixed(5):'—',num(x.speedKmh,' km/h')]),'Sin posiciones disponibles');
+   table('alerts',(value(3)?.alerts||[]).filter(x=>x.vehicleId===vehicle).map(x=>[x.ruleName,labels[x.kind]||'Evento GPS',stamp(x.recordedAt)]),'Sin alertas en la página consultada');
+   table('maintenance',(value(4)?.items||[]).filter(x=>x.vehicleId===vehicle).map(x=>[x.name,x.dueDate||'Sin fecha',labels[x.status]||x.status]),'Sin recordatorios disponibles');
+   const driver=value(5)?.assignments?.find(x=>x.endedAt==null);
+   el('driver').textContent=driver?driver.driverAlias+' · desde '+stamp(driver.startedAt):'Sin asignación activa disponible';
+   el('notice').textContent=result.some(r=>r.status==='rejected')?'Algunas consultas no están disponibles.':'Consulta actualizada.';
+  }catch(e){if(run===epoch){if(e.status===401)closeLocal('Tu sesión expiró.');else el('notice').textContent='No se pudieron consultar los vehículos.';}}
+  finally{if(run===epoch){busy=false;el('refresh').disabled=false;}}
+ }
+ el('loginForm').addEventListener('submit',async e=>{
+  e.preventDefault();if(busy)return;busy=true;const run=++epoch;el('login').disabled=true;el('loginNotice').textContent='Verificando…';
+  const body={email:el('email').value.trim(),password:el('password').value};el('password').value='';
+  try{const result=await api('/login','POST',body,null);if(run!==epoch)return;if(!/^[a-f0-9]{64}$/.test(result.token))throw Error('Invalid token');token=result.token;el('auth').hidden=true;el('dashboard').hidden=false;el('logout').hidden=false;el('email').value='';busy=false;await refresh();}
+  catch(e){if(run===epoch){el('loginNotice').textContent=e.status===429?'Demasiados intentos; espera unos minutos.':'No se pudo iniciar sesión. Comprueba tus datos.';}}
+  finally{if(run===epoch){busy=false;el('login').disabled=false;}}
+ });
+ el('refresh').addEventListener('click',refresh);
+ // Freeze selectors while loading, so a response cannot be mistaken for another vehicle.
+ for(const id of ['vehicles','period'])el(id).addEventListener('change',()=>{if(busy){epoch++;busy=false;}refresh();});
+ el('logout').addEventListener('click',async()=>{const secret=token;closeLocal('Sesión cerrada en este navegador.');if(secret)try{await api('/logout','POST',undefined,secret);}catch{el('loginNotice').textContent='Sesión cerrada localmente; no se pudo revocar la sesión en el servidor.';}});
+ window.addEventListener('pagehide',()=>closeLocal());
+})();
