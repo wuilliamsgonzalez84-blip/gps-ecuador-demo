@@ -41,7 +41,10 @@ const server=net.createServer(socket=>{
           for(const record of records){
             if(!record.valid)continue;
             const result=await c.query('INSERT INTO teltonika_received(device_id,record_digest) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING device_id',[deviceId,record.digest]);
-            if(result.rowCount)await c.query('INSERT INTO positions(vehicle_id,latitude,longitude,recorded_at) VALUES($1,$2,$3,$4)',[d.rows[0].vehicle_id,record.latitude,record.longitude,record.recordedAt]);
+            if(result.rowCount){
+              if(process.env.GPS_PRODUCT_FEATURES==='1')await c.query('INSERT INTO positions(vehicle_id,latitude,longitude,recorded_at,speed_kmh,heading_deg) VALUES($1,$2,$3,$4,$5,$6)',[d.rows[0].vehicle_id,record.latitude,record.longitude,record.recordedAt,record.speedKmh,record.headingDeg]);
+              else await c.query('INSERT INTO positions(vehicle_id,latitude,longitude,recorded_at) VALUES($1,$2,$3,$4)',[d.rows[0].vehicle_id,record.latitude,record.longitude,record.recordedAt]);
+            }
           }
           await c.query('COMMIT');
         }catch(err){await c.query('ROLLBACK').catch(()=>{});throw err;}finally{c.release();}

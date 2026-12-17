@@ -44,5 +44,8 @@ class CustomerApi(private val baseUrl: String) {
         request("/api/customer/phone-position", "POST", JSONObject().put("vehicleId", vehicleId).put("latitude", latitude).put("longitude", longitude).put("recordedAt", recordedAt), token)
     fun history(token: String, vehicleId: Int, from: String, to: String): JSONObject =
         request("/api/customer/history?vehicleId=$vehicleId&from=${URLEncoder.encode(from, "UTF-8")}&to=${URLEncoder.encode(to, "UTF-8")}", token = token)
+    fun productGet(token: String, path: String): JSONObject = request("/api/customer/$path", token = token)
+    fun productPost(token: String, path: String, body: JSONObject): JSONObject = request("/api/customer/$path", "POST", body, token)
+    fun recover(code: String, password: String): JSONObject = request("/api/customer/recover", "POST", JSONObject().put("token",code).put("password",password))
     fun logout(token: String) { request("/api/customer/logout", "POST", token = token) }
 }

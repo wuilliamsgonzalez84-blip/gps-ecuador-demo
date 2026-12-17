@@ -10,7 +10,8 @@ import android.webkit.WebViewClient
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Button
-import android.widget.EditText
+import android.widget.Spinner
+import android.widget.ArrayAdapter
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import org.json.JSONArray
@@ -24,6 +25,10 @@ class VehicleMapActivity : Activity() {
     private val refreshing = AtomicBoolean(false)
     private var autoRefresh = false
     private var screenVisible = false
+    private var latestMarkers = JSONArray()
+    private var historyRequest = 0
+    private var routeRequestInFlight = false
+    private var routeVehicleId: Int? = null
     private var refreshAction: (() -> Unit)? = null
     private val refreshTask = object : Runnable {
         override fun run() {
@@ -42,10 +47,12 @@ class VehicleMapActivity : Activity() {
     override fun onPause() {
         screenVisible = false
         stopPolling()
+        map?.evaluateJavascript("pauseReplay();", null)
         super.onPause()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        AppTheme.apply(this)
         super.onCreate(savedInstanceState)
         val markers = JSONArray()
         val supplied = intent.getStringExtra("markersJson")
@@ -61,7 +68,7 @@ class VehicleMapActivity : Activity() {
                         .put("id", point.optInt("id", 0))
                         .put("name", point.optString("name", "Vehículo"))
                         .put("recordedAt", point.optString("recordedAt", ""))
-                        .put("speedKmh", point.opt("speedKmh") ?: JSONObject.NULL))
+                        .put("speedKmh", point.opt("speedKmh") ?: JSONObject.NULL).put("headingDeg", point.opt("headingDeg") ?: JSONObject.NULL))
                 }
             } catch (_: Exception) { }
         }
@@ -70,14 +77,15 @@ class VehicleMapActivity : Activity() {
             val lon = intent.getDoubleExtra("longitude", Double.NaN)
             if (lat.isFinite() && lon.isFinite() && lat in -90.0..90.0 && lon in -180.0..180.0) {
                 markers.put(JSONObject().put("latitude", lat).put("longitude", lon)
-                    .put("name", "Última posición registrada").put("recordedAt", intent.getStringExtra("recordedAt") ?: ""))
+                    .put("id", intent.getIntExtra("vehicleId", 0)).put("name", "Última posición registrada").put("recordedAt", intent.getStringExtra("recordedAt") ?: ""))
             }
         }
         if (markers.length() == 0) { finish(); return }
 
+        latestMarkers = markers
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(TextView(this).apply {
-            text = "GPS Ecuador · ${markers.length()} vehículo(s) con ubicación · No en vivo"
+            text = "GPS Ecuador · Mapa de vehículos"
             textSize = 18f
             setPadding(18, 22, 18, 14)
         })
@@ -95,18 +103,38 @@ class VehicleMapActivity : Activity() {
             if (!autoRefresh) status.text = "Actualización automática detenida"
         }
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val vehicleIdInput = EditText(this).apply {
-            hint = "ID vehículo"; inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            val initialId = intent.getIntExtra("vehicleId", 0)
-            if (initialId > 0) setText(initialId.toString())
+        val vehiclePicker = Spinner(this).apply {
+            contentDescription = "Vehículo para consultar historial"
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
-        controls.addView(vehicleIdInput)
+        val range = Spinner(this).apply {
+            contentDescription = "Período del historial"
+            adapter = ArrayAdapter(this@VehicleMapActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Últimas 24 h", "Últimos 3 días", "Últimos 7 días"))
+        }
+        val vehicleIds = mutableListOf<Int>()
+        fun updateVehicles(items: Map<Int, String>) {
+            val previous = vehicleIds.getOrNull(vehiclePicker.selectedItemPosition)
+            vehicleIds.clear()
+            vehicleIds.addAll(items.keys.filter { it > 0 }.sorted())
+            vehiclePicker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
+                vehicleIds.map { id -> items[id] ?: "Vehículo $id" })
+            val chosen = vehicleIds.indexOf(previous ?: intent.getIntExtra("vehicleId", 0))
+            if (chosen >= 0) vehiclePicker.setSelection(chosen)
+        }
+        val initialVehicles = (0 until markers.length()).mapNotNull { markers.optJSONObject(it) }
+            .associate { it.optInt("id") to it.optString("name", "Vehículo") }
+        updateVehicles(initialVehicles)
+        controls.addView(vehiclePicker)
         val refresh = Button(this).apply { text = "Actualizar" }
         controls.addView(refresh)
         root.addView(controls)
-        val historyButton = Button(this).apply { text = "Ver recorrido de 7 días (ID indicado)" }
-        root.addView(historyButton)
+        val historyControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        range.layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        historyControls.addView(range)
+        val historyButton = Button(this).apply { text = "Ver historial" }
+        historyControls.addView(historyButton)
+        root.addView(historyControls)
         val serverUrl = intent.getStringExtra("serverUrl")
         val token = intent.getStringExtra("customerToken")
         refresh.isEnabled = serverUrl != null && token != null
@@ -115,8 +143,8 @@ class VehicleMapActivity : Activity() {
         refreshAction = { refresh.performClick() }
         refresh.setOnClickListener {
             if (serverUrl == null || token == null) return@setOnClickListener
-            status.text = "Actualizando posiciones..."
             if (!refreshing.compareAndSet(false, true)) return@setOnClickListener
+            if (!routeRequestInFlight) status.text = "Actualizando posiciones..."
             Thread {
                 try {
                     val api = CustomerApi(serverUrl)
@@ -137,26 +165,52 @@ class VehicleMapActivity : Activity() {
                         latest.put(JSONObject().put("id", id).put("name", allowed[id])
                             .put("latitude", lat).put("longitude", lon)
                             .put("recordedAt", p.optString("recordedAt", ""))
-                            .put("speedKmh", p.opt("speedKmh") ?: JSONObject.NULL))
+                            .put("speedKmh", p.opt("speedKmh") ?: JSONObject.NULL).put("headingDeg", p.opt("headingDeg") ?: JSONObject.NULL))
                     }
                     runOnUiThread {
-                        if (loaded) map?.evaluateJavascript("renderPositions(" + JSONObject.quote(latest.toString()) + ",false);", null)
-                        status.text = "Actualizado: ${latest.length()} vehículo(s) · Consulta cada 15 s si está activada"
+                        if (isDestroyed || isFinishing) return@runOnUiThread
+                        val hadPositions = latestMarkers.length() > 0
+                        latestMarkers = latest
+                        updateVehicles(allowed)
+                        if (routeVehicleId?.let { !allowed.containsKey(it) } == true) {
+                            historyRequest++
+                            routeVehicleId = null
+                            map?.evaluateJavascript("clearRoute();", null)
+                        }
+                        if (loaded) map?.evaluateJavascript("renderPositions(" + JSONObject.quote(latest.toString()) + "," + (!hadPositions) + ");", null)
+                        if (!routeRequestInFlight) status.text = "Última consulta: ${java.time.LocalTime.now().withNano(0)} · ${latest.length()} con ubicación"
                         vehicleSummary.text = summarizeVehicleAges(latest)
                     }
-                } catch (e: Exception) { runOnUiThread { status.text = "Error al actualizar: ${e.message}" } }
+                } catch (e: Exception) { runOnUiThread {
+                    if (!isDestroyed && !isFinishing) {
+                        status.text = "No se pudo actualizar. Las posiciones mostradas son anteriores."
+                        vehicleSummary.text = summarizeVehicleAges(latestMarkers)
+                        if (e.message in listOf("Servidor HTTP 401", "Servidor HTTP 403")) {
+                            latestMarkers = JSONArray()
+                            map?.evaluateJavascript("clearPrivateData();", null)
+                            finish()
+                        }
+                    }
+                } }
                 finally { refreshing.set(false) }
             }.start()
         }
         historyButton.setOnClickListener {
             if (serverUrl == null || token == null) return@setOnClickListener
-            val id = vehicleIdInput.text.toString().toIntOrNull()
-            if (id == null || id <= 0) { status.text = "Escribe el ID del vehículo autorizado"; return@setOnClickListener }
+            val id = vehicleIds.getOrNull(vehiclePicker.selectedItemPosition)
+            if (id == null || id <= 0) { status.text = "Selecciona un vehículo autorizado"; return@setOnClickListener }
+            if (!loaded || routeRequestInFlight) return@setOnClickListener
+            val days = listOf(1L, 3L, 7L)[range.selectedItemPosition.coerceIn(0, 2)]
+            routeRequestInFlight = true
+            historyButton.isEnabled = false
+            val requestId = ++historyRequest
+            routeVehicleId = id
+            map?.evaluateJavascript("clearRoute();", null)
             status.text = "Consultando recorrido..."
             Thread {
                 try {
                     val to = Instant.now()
-                    val from = to.minus(7, ChronoUnit.DAYS)
+                    val from = to.minus(days, ChronoUnit.DAYS)
                     val result = CustomerApi(serverUrl).history(token, id, from.toString(), to.plusSeconds(60).toString())
                     val positions = result.optJSONArray("positions") ?: JSONArray()
                     val coords = JSONArray()
@@ -168,10 +222,23 @@ class VehicleMapActivity : Activity() {
                                 .put("time", p.optString("recordedAt", "")))
                     }
                     runOnUiThread {
-                        if (loaded) map?.evaluateJavascript("renderRoute(" + JSONObject.quote(coords.toString()) + ");", null)
-                        status.text = if (coords.length() < 2) "Vehículo $id: ${coords.length()} punto(s). Se necesitan 2 o más para dibujar recorrido." else "Recorrido del vehículo $id: ${coords.length()} puntos (últimos 7 días)"
+                        if (isDestroyed || isFinishing || requestId != historyRequest) return@runOnUiThread
+                        if (loaded) map?.evaluateJavascript("renderRoute(" + JSONObject.quote(coords.toString()) + "," + (positions.length() >= 500) + ");", null)
+                        status.text = "Vehículo $id · ${coords.length()} puntos · últimos $days día(s)"
+                        if (positions.length() >= 500) status.append(" · Límite de 500; recorrido parcial")
                     }
-                } catch (e: Exception) { runOnUiThread { status.text = "No se pudo consultar recorrido: ${e.message}" } }
+                } catch (e: Exception) { runOnUiThread {
+                    if (!isDestroyed && !isFinishing) {
+                        status.text = "No se pudo consultar el recorrido."
+                        if (e.message in listOf("Servidor HTTP 401", "Servidor HTTP 403")) {
+                            map?.evaluateJavascript("clearPrivateData();", null)
+                            finish()
+                        }
+                    }
+                } } finally { runOnUiThread {
+                    routeRequestInFlight = false
+                    if (!isDestroyed && !isFinishing) historyButton.isEnabled = true
+                } }
             }.start()
         }
         vehicleSummary.text = summarizeVehicleAges(markers)
@@ -182,24 +249,36 @@ class VehicleMapActivity : Activity() {
             settings.allowContentAccess = false
             settings.setGeolocationEnabled(false)
             webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView?, url: String?) { loaded = true }
+                override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean = true
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    if (isDestroyed || isFinishing) return
+                    loaded = true
+                    view?.evaluateJavascript("renderPositions(" + JSONObject.quote(latestMarkers.toString()) + ",true);", null)
+                }
             }
         }
         map = web
         root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
 
-        // JSON is encoded as a JavaScript string literal, not interpolated as executable code.
-        val safeMarkers = JSONObject.quote(markers.toString())
+        // Private marker data is passed only after loading the static map document;
+        // it is never embedded in a script tag or URL.
         val html = """
             <!doctype html><html lang="es"><head><meta name="viewport" content="width=device-width,initial-scale=1">
             <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-            <style>html,body,#map{height:100%;margin:0}.notice{position:absolute;bottom:8px;left:8px;z-index:1000;background:white;padding:5px;font:12px sans-serif}</style></head>
+            <style>html,body{height:100%;margin:0;font:14px system-ui,sans-serif;background:#f1f6f5}body{display:flex;flex-direction:column}#map{flex:1;min-height:90px}.notice{padding:8px;color:#163c40;background:#e1f1ee;font:12px system-ui,sans-serif}#replay{padding:8px;background:white;color:#163c40}#replay[hidden]{display:none}#replay input{width:100%;accent-color:#007e75}#replay button{padding:8px;border:1px solid #087e75;border-radius:6px;background:white;color:#075b55}#replayTime{font-size:12px}</style></head>
             <body><div id="map"></div><div class="notice">Últimas posiciones guardadas · No es rastreo en vivo</div>
+            <section id="replay" hidden aria-label="Reproducción de recorrido">
+              <button id="prev" type="button">Anterior</button>
+              <button id="play" type="button">Reproducir</button>
+              <button id="next" type="button">Siguiente</button>
+              <input id="seek" type="range" min="0" max="0" value="0" aria-label="Punto del recorrido">
+              <div id="replayTime" aria-live="polite"></div>
+              <small>Reproduce puntos registrados, no el tiempo real.</small>
+            </section>
             <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
             <script>
-              const points = JSON.parse($safeMarkers);
-              const map = L.map('map');
+              const map = L.map('map').setView([0,0],2);
               L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
                 maxZoom:19,attribution:'&copy; OpenStreetMap contributors'
               }).addTo(map);
@@ -215,6 +294,48 @@ class VehicleMapActivity : Activity() {
                 if (age < 900000) return {label:'Último reporte hace '+Math.floor(age/60000)+' min', color:'#d18a00'};
                 return {label:'Sin reporte reciente ('+Math.floor(age/60000)+' min)', color:'#777777'};
               }
+              const replayLayer = L.layerGroup().addTo(map);
+              const replay = document.getElementById('replay');
+              const seek = document.getElementById('seek');
+              const play = document.getElementById('play');
+              let replayPoints = [], replayIndex = 0, replayTimer = null;
+              function pauseReplay() {
+                if (replayTimer !== null) clearInterval(replayTimer);
+                replayTimer = null; play.textContent = 'Reproducir';
+              }
+              function clearRoute() {
+                pauseReplay(); replayPoints = []; replayIndex = 0;
+                routeLayer.clearLayers(); replayLayer.clearLayers();
+                replay.hidden = true;
+                document.querySelector('.notice').textContent = 'Últimas posiciones guardadas · No es rastreo en vivo';
+                map.invalidateSize();
+              }
+              function clearPrivateData() {
+                clearRoute(); positionLayer.clearLayers();
+              }
+              function showReplayPoint(index) {
+                if (!replayPoints.length) return;
+                replayIndex = Math.max(0, Math.min(replayPoints.length - 1, index));
+                const p = replayPoints[replayIndex];
+                seek.value = String(replayIndex);
+                replayLayer.clearLayers();
+                L.circleMarker([p.lat,p.lon],{radius:10,color:'#007e75',weight:3,fillColor:'#fff',fillOpacity:1}).addTo(replayLayer);
+                map.panTo([p.lat,p.lon]);
+                document.getElementById('replayTime').textContent = 'Punto '+(replayIndex+1)+' / '+replayPoints.length+' · '+(Number.isFinite(p.time)?new Date(p.time).toLocaleString('es-EC'):'Hora no disponible');
+              }
+              document.getElementById('prev').onclick = () => { pauseReplay(); showReplayPoint(replayIndex-1); };
+              document.getElementById('next').onclick = () => { pauseReplay(); showReplayPoint(replayIndex+1); };
+              seek.oninput = () => { pauseReplay(); showReplayPoint(Number(seek.value)); };
+              play.onclick = () => {
+                if (replayTimer !== null) { pauseReplay(); return; }
+                if (replayPoints.length < 2) return;
+                if (replayIndex >= replayPoints.length-1) showReplayPoint(0);
+                play.textContent = 'Pausar';
+                replayTimer = setInterval(() => {
+                  showReplayPoint(replayIndex+1);
+                  if (replayIndex >= replayPoints.length-1) pauseReplay();
+                }, 900);
+              };
               function renderPositions(json, fit) {
                 const items = JSON.parse(json);
                 positionLayer.clearLayers();
@@ -237,6 +358,9 @@ class VehicleMapActivity : Activity() {
                   const kmh = Number(p.speedKmh);
                   speed.textContent = p.speedKmh !== null && p.speedKmh !== undefined && Number.isFinite(kmh) && kmh >= 0 ? ('Velocidad reportada: '+kmh.toFixed(1)+' km/h') : 'Velocidad: no disponible';
                   label.appendChild(speed);
+                  const heading=document.createElement('div'); const angle=Number(p.headingDeg);
+                  heading.textContent=p.headingDeg!=null && Number.isFinite(angle) && angle>=0 && angle<360?'Rumbo reportado: '+angle+'°':'Rumbo: no disponible';
+                  label.appendChild(heading);
                   L.circleMarker([lat,lon],{radius:10,color:seen.color,fillColor:seen.color,fillOpacity:0.85})
                     .addTo(positionLayer).bindPopup(label);
                   bounds.push([lat,lon]);
@@ -244,13 +368,13 @@ class VehicleMapActivity : Activity() {
                 if (fit && bounds.length === 1) map.setView(bounds[0],16);
                 else if (fit && bounds.length > 1) map.fitBounds(bounds,{padding:[35,35],maxZoom:16});
               }
-              function renderRoute(json) {
-                routeLayer.clearLayers();
+              function renderRoute(json, partial) {
+                clearRoute();
                 const raw = JSON.parse(json);
                 const points = raw.map(p => ({
                   lat: Number(p.lat), lon: Number(p.lon), time: Date.parse(p.time || ''), rawTime: p.time || ''
-                })).filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon));
-                if (!points.length) return;
+                })).filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat)<=90 && Math.abs(p.lon)<=180);
+                if (!points.length) { document.querySelector('.notice').textContent = 'Sin posiciones para el período seleccionado'; return; }
                 const bounds = [];
                 let segment = [], gaps = 0, distanceKm = 0, movingSeconds = 0;
                 const pointLayer = L.layerGroup().addTo(routeLayer);
@@ -302,11 +426,16 @@ class VehicleMapActivity : Activity() {
                   const duration = validTimes.length > 1 ? Math.max(...validTimes)-Math.min(...validTimes) : 0;
                   const durationText = duration > 0 ? Math.floor(duration/3600000)+' h '+Math.floor((duration%3600000)/60000)+' min' : 'sin datos';
                   const avg = movingSeconds > 0 ? (distanceKm/(movingSeconds/3600)).toFixed(1)+' km/h' : 'sin datos';
-                  notice.textContent = points.length+' puntos · '+gaps+' saltos · Distancia parcial: '+distanceKm.toFixed(2)+' km · Tiempo entre primera y última posición: '+durationText+' · Velocidad media estimada en tramos conectados: '+avg;
+                  notice.textContent = (partial?'Historial limitado a 500 registros · ':'')+points.length+' puntos · '+gaps+' saltos · Distancia parcial: '+distanceKm.toFixed(2)+' km · Tiempo entre primera y última posición: '+durationText+' · Velocidad media estimada en tramos conectados: '+avg;
                 }
+                replayPoints = points;
+                seek.max = String(points.length-1);
+                play.disabled = points.length < 2;
+                replay.hidden = false;
+                map.invalidateSize();
                 map.fitBounds(bounds,{padding:[35,35],maxZoom:16});
+                showReplayPoint(0);
               }
-              renderPositions(JSON.stringify(points),true);
             </script></body></html>
         """.trimIndent()
         web.loadDataWithBaseURL("https://unpkg.com/", html, "text/html", "UTF-8", null)

@@ -1,0 +1,56 @@
+name: GPS Ecuador product staging tests
+on:
+  push:
+    branches: ['mejoras/**']
+    paths: ['backend/**', '.github/workflows/product-staging-tests.yml']
+permissions:
+  contents: read
+jobs:
+  product:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: gps_product_test
+          POSTGRES_PASSWORD: fixture-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+        working-directory: backend
+      - name: Create disposable schema and restricted roles
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d gps_product_test -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE gps_customer LOGIN PASSWORD 'fixture-customer';
+          CREATE ROLE gps_receiver LOGIN;
+          SQL
+          psql -h 127.0.0.1 -U postgres -d gps_product_test -v ON_ERROR_STOP=1 -f backend/sql/restore-base.sql -f backend/sql/customer-accounts.sql
+          psql -h 127.0.0.1 -U postgres -d gps_product_test -v ON_ERROR_STOP=1 <<'SQL'
+          GRANT USAGE ON SCHEMA public TO gps_customer;
+          GRANT SELECT ON vehicles,positions,customer_accounts,customer_vehicle_access,customer_sessions TO gps_customer;
+          GRANT INSERT ON positions,customer_sessions TO gps_customer;
+          GRANT UPDATE (revoked_at) ON customer_sessions TO gps_customer;
+          GRANT USAGE,SELECT ON SEQUENCE positions_id_seq,customer_sessions_id_seq TO gps_customer;
+          SQL
+          psql -h 127.0.0.1 -U postgres -d gps_product_test -v ON_ERROR_STOP=1 -f backend/sql/product-features.sql
+      - name: Test rules, device decoding, authorization and actual database
+        working-directory: backend
+        env:
+          GPS_FIXTURE_DB: '1'
+        run: |
+          node --test tests/product-rules-test.cjs
+          node tests/teltonika-codec-test.cjs
+          node test-customer-routes.cjs
+          node tests/product-integration.cjs

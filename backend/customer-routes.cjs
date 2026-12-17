@@ -3,11 +3,13 @@ const express=require('express');
 const crypto=require('node:crypto');
 const {promisify}=require('node:util');
 const scrypt=promisify(crypto.scrypt);
-const router=express.Router();
-router.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('X-Content-Type-Options','nosniff');next()});
+const {registerProduct,registerRecovery}=require('./product-routes.cjs');
 const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
 async function verify(password,stored){const [salt,expected]=String(stored).split(':');if(!salt||!expected||!/^[a-f0-9]{128}$/.test(expected))return false;const actual=await scrypt(password,Buffer.from(salt,'hex'),64);return crypto.timingSafeEqual(actual,Buffer.from(expected,'hex'))}
-function createCustomerRoutes(db){
+function createCustomerRoutes(db,{features=process.env.GPS_PRODUCT_FEATURES==='1'}={}){
+  const router=express.Router();
+  router.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('X-Content-Type-Options','nosniff');next()});
+  if(features)registerRecovery(router,db);
   router.post('/login',express.json({limit:'4kb'}),async(req,res)=>{
     const {email,password}=req.body||{};
     if(typeof email!=='string'||email.length>254||typeof password!=='string'||password.length>1024)return res.status(400).json({error:'Invalid credentials'});
@@ -29,6 +31,7 @@ function createCustomerRoutes(db){
     }catch(e){console.error('Session lookup error',e.code||e.message);res.status(503).json({error:'Service unavailable'})}
   }
   router.use(auth);
+  if(features)registerProduct(router,db);
   router.get('/me',(req,res)=>res.json({role:req.customerRole}));
   function adminOnly(req,res,next){if(req.customerRole!=='admin')return res.status(403).json({error:'Forbidden'});next()}
   router.get('/admin/summary',adminOnly,async(req,res)=>{
@@ -46,7 +49,7 @@ function createCustomerRoutes(db){
     try{const r=await db.query('SELECT v.id,v.name FROM vehicles v WHERE (EXISTS (SELECT 1 FROM customer_vehicle_access a WHERE a.vehicle_id=v.id AND a.customer_id=$1) OR EXISTS (SELECT 1 FROM customer_accounts ca WHERE ca.id=$1 AND ca.active=true AND ca.role=\'admin\')) ORDER BY v.id',[req.customerId]);res.json({vehicles:r.rows.map(x=>({id:Number(x.id),name:x.name}))})}catch(e){console.error('Customer vehicles error',e.code||e.message);res.status(503).json({error:'Service unavailable'})}
   });
   router.get('/positions',async(req,res)=>{
-    try{const r=await db.query('SELECT DISTINCT ON (p.vehicle_id) p.vehicle_id,p.latitude,p.longitude,p.recorded_at FROM positions p WHERE (EXISTS (SELECT 1 FROM customer_vehicle_access a WHERE a.vehicle_id=p.vehicle_id AND a.customer_id=$1) OR EXISTS (SELECT 1 FROM customer_accounts ca WHERE ca.id=$1 AND ca.active=true AND ca.role=\'admin\')) ORDER BY p.vehicle_id,p.recorded_at DESC',[req.customerId]);res.json({positions:r.rows.map(x=>({vehicleId:Number(x.vehicle_id),latitude:x.latitude,longitude:x.longitude,recordedAt:x.recorded_at}))})}catch(e){console.error('Customer positions error',e.code||e.message);res.status(503).json({error:'Service unavailable'})}
+    try{const r=await db.query('SELECT DISTINCT ON (p.vehicle_id) p.vehicle_id,p.latitude,p.longitude,p.recorded_at' + (features?',p.speed_kmh,p.heading_deg':'') + ' FROM positions p WHERE (EXISTS (SELECT 1 FROM customer_vehicle_access a WHERE a.vehicle_id=p.vehicle_id AND a.customer_id=$1) OR EXISTS (SELECT 1 FROM customer_accounts ca WHERE ca.id=$1 AND ca.active=true AND ca.role=\'admin\')) ORDER BY p.vehicle_id,p.recorded_at DESC',[req.customerId]);res.json({positions:r.rows.map(x=>({vehicleId:Number(x.vehicle_id),latitude:x.latitude,longitude:x.longitude,recordedAt:x.recorded_at,...(features?{speedKmh:x.speed_kmh,headingDeg:x.heading_deg}:{})}))})}catch(e){console.error('Customer positions error',e.code||e.message);res.status(503).json({error:'Service unavailable'})}
   });
   // Explicit, customer-authorized phone location upload; never accepts another customer's vehicle.
   router.post('/phone-position',express.json({limit:'2kb'}),async(req,res)=>{
@@ -65,8 +68,8 @@ function createCustomerRoutes(db){
     const start=Date.parse(from),end=Date.parse(to);
     if(!Number.isSafeInteger(vehicleId)||vehicleId<=0||!/^\d{4}-\d{2}-\d{2}T/.test(from)||!/^\d{4}-\d{2}-\d{2}T/.test(to)||!Number.isFinite(start)||!Number.isFinite(end)||end<=start||end-start>31*86400000)return res.status(400).json({error:'Invalid vehicle or date range'});
     try{
-      const r=await db.query('SELECT p.latitude,p.longitude,p.recorded_at FROM positions p WHERE (EXISTS (SELECT 1 FROM customer_vehicle_access a WHERE a.vehicle_id=p.vehicle_id AND a.customer_id=$1) OR EXISTS (SELECT 1 FROM customer_accounts ca WHERE ca.id=$1 AND ca.active=true AND ca.role=\'admin\')) AND p.vehicle_id=$2 AND p.recorded_at >= $3 AND p.recorded_at < $4 ORDER BY p.recorded_at DESC LIMIT 500',[req.customerId,vehicleId,new Date(start),new Date(end)]);
-      res.json({vehicleId,positions:r.rows.map(x=>({latitude:x.latitude,longitude:x.longitude,recordedAt:x.recorded_at}))});
+      const r=await db.query('SELECT p.latitude,p.longitude,p.recorded_at' + (features?',p.speed_kmh,p.heading_deg':'') + ' FROM positions p WHERE (EXISTS (SELECT 1 FROM customer_vehicle_access a WHERE a.vehicle_id=p.vehicle_id AND a.customer_id=$1) OR EXISTS (SELECT 1 FROM customer_accounts ca WHERE ca.id=$1 AND ca.active=true AND ca.role=\'admin\')) AND p.vehicle_id=$2 AND p.recorded_at >= $3 AND p.recorded_at < $4 ORDER BY p.recorded_at DESC LIMIT 500',[req.customerId,vehicleId,new Date(start),new Date(end)]);
+      res.json({vehicleId,positions:r.rows.map(x=>({latitude:x.latitude,longitude:x.longitude,recordedAt:x.recorded_at,...(features?{speedKmh:x.speed_kmh,headingDeg:x.heading_deg}:{})}))});
     }catch(e){console.error('Customer history error',e.code||e.message);res.status(503).json({error:'Service unavailable'})}
   });
   return router;

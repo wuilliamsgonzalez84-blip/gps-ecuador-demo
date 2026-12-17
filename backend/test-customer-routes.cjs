@@ -35,7 +35,7 @@ const scrypt=promisify(crypto.scrypt);
   assert.equal((await req('/api/customer/positions',token)).data.positions[0].vehicleId,1);
   const from='2026-11-13T00:00:00Z',to='2026-11-14T00:00:00Z';
   assert.equal((await req('/api/customer/history?vehicleId=2&from='+from+'&to='+to,token)).status,200);
-  assert(calls.some(c=>c.sql.includes('a.customer_id=$1 AND a.vehicle_id=$2')&&c.p[0]===1&&c.p[1]===2));
+  assert(calls.some(c=>c.sql.includes('a.vehicle_id=p.vehicle_id AND a.customer_id=$1')&&c.sql.includes('p.vehicle_id=$2')&&c.p[0]===1&&c.p[1]===2));
   const now=new Date().toISOString();
   assert.equal((await req('/api/customer/phone-position',token,'POST',{vehicleId:2,latitude:1,longitude:2,recordedAt:now})).status,403);
   assert.equal((await req('/api/customer/phone-position',token,'POST',{vehicleId:1,latitude:1,longitude:2,recordedAt:now})).status,201);
