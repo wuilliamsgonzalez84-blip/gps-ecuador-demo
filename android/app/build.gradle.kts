@@ -9,8 +9,12 @@ android {
         applicationId = "ec.gpsecuador.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.1.2"
+        versionCode = 7
+        versionName = "0.2.3"
+        val firebaseValues = mapOf("google_app_id" to "GPS_FIREBASE_APP_ID", "gcm_defaultSenderId" to "GPS_FIREBASE_SENDER_ID", "google_api_key" to "GPS_FIREBASE_API_KEY", "project_id" to "GPS_FIREBASE_PROJECT_ID")
+        if (firebaseValues.values.all { !System.getenv(it).isNullOrBlank() }) {
+            firebaseValues.forEach { (resource, variable) -> resValue("string", resource, System.getenv(variable)) }
+        }
     }
     val signingFile = System.getenv("GPS_UPLOAD_KEYSTORE_PATH")
     signingConfigs {
@@ -32,4 +36,11 @@ android {
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
+}
+
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-messaging")
 }

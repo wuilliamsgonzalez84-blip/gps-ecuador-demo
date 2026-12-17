@@ -22,14 +22,21 @@ jobs:
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Pruebas de mapa, geocercas e identidad visual
+        run: node --test android/tests/*.cjs
       - name: Compilar APK de prueba
+        env:
+          GPS_FIREBASE_APP_ID: ${{ vars.GPS_FIREBASE_APP_ID }}
+          GPS_FIREBASE_SENDER_ID: ${{ vars.GPS_FIREBASE_SENDER_ID }}
+          GPS_FIREBASE_API_KEY: ${{ vars.GPS_FIREBASE_API_KEY }}
+          GPS_FIREBASE_PROJECT_ID: ${{ vars.GPS_FIREBASE_PROJECT_ID }}
         working-directory: android
-        run: gradle --no-daemon assembleDebug
+        run: gradle --no-daemon testDebugUnitTest assembleDebug
       - name: Guardar APK
         uses: actions/upload-artifact@v4
         with:

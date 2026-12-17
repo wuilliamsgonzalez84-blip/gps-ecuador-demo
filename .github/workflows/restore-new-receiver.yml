@@ -1,9 +1,9 @@
 name: GPS Ecuador - restaurar receptor Teltonika local
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/restore-new-receiver.yml']
+concurrency:
+  group: gps-vps-release
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
@@ -49,4 +49,4 @@ jobs:
           test "$actual" = 'SHA256:WUWpEGhaFCAhwUPo70AUTMGx3QpcYWvWxAiuf7C+17I' || { echo 'Huella no coincide; acceso cancelado'; exit 1; }
           node backend/tests/teltonika-codec-test.cjs
           bash -n backend/restore-receiver.sh
-          tar -C backend -cf - restore-receiver.sh teltonika-codec.cjs teltonika-receiver.cjs tests/teltonika-codec-test.cjs tests/receiver-local-smoke.cjs | ssh -i "$key" -o UserKnownHostsFile="$hostfile" -o StrictHostKeyChecking=yes -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=12 root@64.176.222.144 'set -eu; stage=$(mktemp -d); trap "rm -rf \"$stage\"" EXIT; tar -xf - -C "$stage"; bash "$stage/restore-receiver.sh"'
+          tar -C backend -cf - restore-receiver.sh teltonika-codec.cjs teltonika-receiver.cjs tests/teltonika-codec-test.cjs tests/receiver-local-smoke.cjs sql/position-telemetry.sql sql/vehicle-alerts.sql sql/signal-alerts.sql lib/alert-engine.cjs lib/alert-store.cjs lib/signal-monitor.cjs | ssh -i "$key" -o UserKnownHostsFile="$hostfile" -o StrictHostKeyChecking=yes -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=12 root@64.176.222.144 'set -eu; stage=$(mktemp -d); trap "rm -rf \"$stage\"" EXIT; tar -xf - -C "$stage"; bash "$stage/restore-receiver.sh"'

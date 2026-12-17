@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="gps_navy">#081B39</color>
+    <color name="gps_royal">#1257BD</color>
+    <color name="gps_blue">#176DDE</color>
+    <color name="gps_cyan">#39D6F4</color>
+    <color name="gps_cyan_ice">#BCF2FF</color>
+    <color name="gps_yellow">#FFD43C</color>
+    <color name="gps_red">#E84050</color>
+    <color name="gps_white">#FFFFFF</color>
+    <color name="gps_page_light">#F1F6FC</color>
+    <color name="gps_card_light">#FFFFFF</color>
+    <color name="gps_text_light">#102847</color>
+    <color name="gps_secondary_light">#405D7D</color>
+    <color name="gps_button_light">#E5F1FF</color>
+    <color name="gps_border_light">#D6E5F5</color>
+    <color name="gps_danger_light">#9E2130</color>
+    <color name="gps_danger_bg_light">#FCE9EA</color>
+    <color name="gps_disabled_light">#E2E8F0</color>
+    <color name="gps_disabled_text_light">#53637B</color>
+    <color name="gps_page_dark">#081628</color>
+    <color name="gps_card_dark">#122B48</color>
+    <color name="gps_text_dark">#F2F7FF</color>
+    <color name="gps_secondary_dark">#BCD4F0</color>
+    <color name="gps_button_dark">#203F68</color>
+    <color name="gps_border_dark">#315578</color>
+    <color name="gps_danger_dark">#FFB7C1</color>
+    <color name="gps_danger_bg_dark">#482A3A</color>
+    <color name="gps_disabled_dark">#293F57</color>
+    <color name="gps_disabled_text_dark">#B6C7DB</color>
+</resources>

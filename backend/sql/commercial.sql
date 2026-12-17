@@ -1,0 +1,91 @@
+BEGIN;
+CREATE TABLE IF NOT EXISTS public.customer_setup_tokens (
+ token_hash CHAR(64) PRIMARY KEY,
+ customer_id BIGINT NOT NULL REFERENCES public.customer_accounts(id) ON DELETE CASCADE,
+ expires_at TIMESTAMPTZ NOT NULL,
+ consumed_at TIMESTAMPTZ,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE public.customer_setup_tokens ADD COLUMN IF NOT EXISTS purpose TEXT NOT NULL DEFAULT 'admin' CHECK (purpose IN ('admin','email_recovery'));
+CREATE INDEX IF NOT EXISTS customer_setup_tokens_customer_idx ON public.customer_setup_tokens(customer_id);
+CREATE TABLE IF NOT EXISTS public.admin_audit (
+ id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ admin_id BIGINT NOT NULL REFERENCES public.customer_accounts(id),
+ action TEXT NOT NULL,
+ target_id BIGINT,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS public.customer_fleets (
+ id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ customer_id BIGINT NOT NULL REFERENCES public.customer_accounts(id) ON DELETE CASCADE,
+ name TEXT NOT NULL CHECK(length(trim(name)) BETWEEN 1 AND 80),
+ UNIQUE(customer_id,name),
+ UNIQUE(id,customer_id)
+);
+CREATE TABLE IF NOT EXISTS public.fleet_vehicles (
+ fleet_id BIGINT NOT NULL,
+ customer_id BIGINT NOT NULL,
+ vehicle_id BIGINT NOT NULL,
+ PRIMARY KEY(fleet_id,vehicle_id),
+ FOREIGN KEY(fleet_id,customer_id) REFERENCES public.customer_fleets(id,customer_id) ON DELETE CASCADE,
+ FOREIGN KEY(customer_id,vehicle_id) REFERENCES public.customer_vehicle_access(customer_id,vehicle_id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS public.customer_service_plans (
+ customer_id BIGINT PRIMARY KEY REFERENCES public.customer_accounts(id) ON DELETE CASCADE,
+ plan_name TEXT NOT NULL CHECK(length(trim(plan_name)) BETWEEN 1 AND 80),
+ status TEXT NOT NULL CHECK(status IN ('active','pending','overdue','paused')),
+ renewal_date DATE,
+ monthly_cents INTEGER NOT NULL CHECK(monthly_cents BETWEEN 0 AND 10000000),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS push_registrations (
+ id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ fid TEXT NOT NULL UNIQUE CHECK (fid ~ '^[A-Za-z0-9_-]{22}$'),
+ binding TEXT NOT NULL CHECK (binding ~ '^[a-f0-9]{32}$'),
+ customer_id BIGINT NOT NULL REFERENCES customer_accounts(id) ON DELETE CASCADE,
+ session_id BIGINT NOT NULL UNIQUE REFERENCES customer_sessions(id) ON DELETE CASCADE,
+ starts_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ mute_until TIMESTAMPTZ
+);
+CREATE TABLE IF NOT EXISTS push_deliveries (
+ registration_id BIGINT NOT NULL REFERENCES push_registrations(id) ON DELETE CASCADE,
+ event_id BIGINT NOT NULL REFERENCES vehicle_alert_events(id) ON DELETE CASCADE,
+ result TEXT NOT NULL DEFAULT 'claimed' CHECK(result IN ('claimed','sent','failed')),
+ PRIMARY KEY(registration_id,event_id)
+);
+CREATE TABLE IF NOT EXISTS fleet_members (
+ fleet_id BIGINT NOT NULL,
+ owner_id BIGINT NOT NULL,
+ member_id BIGINT NOT NULL REFERENCES customer_accounts(id) ON DELETE CASCADE,
+ role TEXT NOT NULL CHECK(role IN ('viewer','manager')),
+ PRIMARY KEY(fleet_id,member_id),
+ CHECK(owner_id<>member_id),
+ FOREIGN KEY(fleet_id,owner_id) REFERENCES customer_fleets(id,customer_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS fleet_members_member_idx ON fleet_members(member_id);
+CREATE TABLE IF NOT EXISTS stripe_test_checkout (
+ attempt TEXT PRIMARY KEY CHECK(attempt ~ '^[a-f0-9]{48}$'),
+ customer_id BIGINT NOT NULL REFERENCES customer_accounts(id) ON DELETE CASCADE,
+ amount_cents INTEGER NOT NULL CHECK(amount_cents BETWEEN 50 AND 10000000),
+ status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','open','active','expired','canceled')),
+ stripe_session TEXT UNIQUE,
+ checkout_url TEXT,
+ stripe_subscription TEXT UNIQUE,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ last_event_at BIGINT NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX IF NOT EXISTS stripe_test_one_current_idx ON stripe_test_checkout(customer_id) WHERE status IN ('pending','open','active');
+CREATE TABLE IF NOT EXISTS stripe_test_events (
+ event_id TEXT PRIMARY KEY,
+ event_type TEXT NOT NULL,
+ received_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS stripe_test_invoices (
+ invoice_id TEXT PRIMARY KEY,
+ checkout_attempt TEXT NOT NULL REFERENCES stripe_test_checkout(attempt) ON DELETE CASCADE,
+ status TEXT NOT NULL CHECK(status IN ('paid','failed')),
+ amount_cents INTEGER NOT NULL CHECK(amount_cents>=0),
+ currency TEXT NOT NULL CHECK(currency='usd'),
+ last_event_at BIGINT NOT NULL
+);
+COMMIT;

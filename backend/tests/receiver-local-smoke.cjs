@@ -2,7 +2,7 @@
 const net=require('node:net');const assert=require('node:assert/strict');const {crc16}=require('../teltonika-codec.cjs');
 const imei=process.argv[2];if(!/^\d{15}$/.test(imei))throw Error('Synthetic test IMEI required');
 function frame(){
- const gps=Buffer.alloc(24);gps.writeBigUInt64BE(BigInt(Date.now()));gps.writeInt32BE(-10000000,9);gps.writeInt32BE(10000000,13);gps[21]=6;
+ const gps=Buffer.alloc(24);gps.writeBigUInt64BE(BigInt(Date.now()));gps.writeInt32BE(-10000000,9);gps.writeInt32BE(10000000,13);gps.writeUInt16BE(135,19);gps[21]=6;gps.writeUInt16BE(42,22);
  const data=Buffer.concat([Buffer.from([8,1]),gps,Buffer.alloc(6),Buffer.from([1])]);
  const header=Buffer.alloc(8);header.writeUInt32BE(data.length,4);const tail=Buffer.alloc(4);tail.writeUInt32BE(crc16(data));
  return Buffer.concat([header,data,tail]);

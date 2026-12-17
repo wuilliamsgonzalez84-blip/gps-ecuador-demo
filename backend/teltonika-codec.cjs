@@ -30,17 +30,33 @@ function decode(frame) {
     const start=p,stamp=time(),priority=u8();
     if(priority>2)throw Error('Invalid priority');
     const longitude=i32()/1e7,latitude=i32()/1e7;
-    skip(4);const satellites=u8();skip(2);
+    skip(2);const angle=u16();const satellites=u8();const speed=u16();
     num();const total=num();let seen=0;
+    // FMC920 AVL IO: ignition 239, movement 240, supply voltage 66, battery voltage 67.
+    // Unknown, missing, duplicated or unexpected width stays null; never infer ignition from speed.
+    const io=new Map();
+    const readIo=(id,size)=>{
+      const expected=(id===239||id===240)?1:(id===66||id===67)?2:0;
+      if(!expected){skip(size);return;}
+      let value=null;
+      if(size===expected)value=size===1?u8():u16();else skip(size);
+      if(io.has(id))value=null;
+      io.set(id,value);
+    };
+    const bool=id=>[0,1].includes(io.get(id))?io.get(id)===1:null;
+    const mv=id=>Number.isInteger(io.get(id))&&io.get(id)<65535?io.get(id):null;
     for(const size of [1,2,4,8]){
-      const n=num();seen+=n;skip(n*((wide?2:1)+size));
+      const n=num();seen+=n;for(let j=0;j<n;j++)readIo(num(),size);
     }
-    if(wide){const n=num();seen+=n;for(let k=0;k<n;k++){u16();skip(u16());}}
+    if(wide){const n=num();seen+=n;for(let k=0;k<n;k++){const id=u16();const size=u16();skip(size);if([239,240,66,67].includes(id))io.set(id,null);}}
     if(seen!==total)throw Error('IO element count mismatch');
     const ms=Number(stamp);
     const valid=Number.isSafeInteger(ms)&&ms>=946684800000&&ms<=Date.now()+86400000
       &&Math.abs(latitude)<=90&&Math.abs(longitude)<=180&&satellites>0;
     records.push({latitude,longitude,recordedAt:valid?new Date(ms):null,valid,
+      speedKmh:valid && speed<65535?speed:null, headingDegrees:valid && angle<360?angle:null,
+      ignitionOn:valid?bool(239):null,movementDetected:valid?bool(240):null,
+      externalMv:valid?mv(66):null,internalMv:valid?mv(67):null,
       digest:crypto.createHash('sha256').update(data.subarray(start,p)).digest('hex')});
   }
   if(p!==end)throw Error('Unexpected bytes after records');

@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
     paths: ['.github/workflows/capacity-20-receiver.yml']
+concurrency:
+  group: gps-vps-release
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:

@@ -22,8 +22,55 @@ jobs:
         with:
           node-version: '22'
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Syntax check
-        run: npm run check
+        run: |
+          npm run check
+          bash -n restore-new-vps.sh restore-receiver.sh tests/backup-restore-test.sh
       - name: API tests
         run: node --test test/*.test.js
+      - name: Customer permission and Teltonika telemetry checks
+        run: |
+          npm run check:customers
+          node test-customer-routes.cjs
+          node tests/teltonika-codec-test.cjs
+          node --test test/alert-engine.test.cjs test/alert-store.test.cjs test/signal-monitor.test.cjs test/vehicle-service.test.cjs test/recovery.test.cjs test/billing.test.cjs test/share-language.test.cjs
+          node --check teltonika-receiver.cjs
+  alerts-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable-ci-password
+          POSTGRES_DB: gps_alerts_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d gps_alerts_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: disposable-ci-password
+      PGDATABASE: gps_alerts_test
+      GPS_DISPOSABLE_DB: "yes"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node tests/alerts-postgres.cjs
+      - name: Verify disposable database backup and restore
+        env:
+          GPS_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash tests/backup-restore-test.sh

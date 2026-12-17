@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.GpsEcuador.Light.Base" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">@color/gps_royal</item>
+        <item name="android:colorBackground">@color/gps_page_light</item>
+        <item name="android:windowBackground">@color/gps_page_light</item>
+        <item name="android:statusBarColor">@color/gps_navy</item>
+        <item name="android:navigationBarColor">@color/gps_navy</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+    <style name="Theme.GpsEcuador.Dark.Base" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">@color/gps_cyan</item>
+        <item name="android:colorBackground">@color/gps_page_dark</item>
+        <item name="android:windowBackground">@color/gps_page_dark</item>
+        <item name="android:statusBarColor">@color/gps_navy</item>
+        <item name="android:navigationBarColor">@color/gps_navy</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+    <style name="Theme.GpsEcuador.Light" parent="@style/Theme.GpsEcuador.Light.Base" />
+    <style name="Theme.GpsEcuador.Dark" parent="@style/Theme.GpsEcuador.Dark.Base" />
+    <!-- Legacy launcher fallbacks; newer Android uses the adaptive icon. -->
+    <item type="mipmap" name="ic_launcher">@drawable/gps_original_logo</item>
+</resources>

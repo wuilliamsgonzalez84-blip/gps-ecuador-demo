@@ -4,6 +4,8 @@ const express = require('express');
 const crypto = require('node:crypto');
 const {Pool} = require('pg');
 const customerRoutes = require('./customer-routes.cjs');
+const {createFcmSender,dispatchPush}=require('./push-routes.cjs');
+const {generateDueReports}=require('./vehicle-service-routes.cjs');
 const required=['PGHOST','PGDATABASE','PGUSER','PGPASSWORD'];
 if(required.some(k=>!process.env[k])) throw Error('Missing PostgreSQL configuration');
 const port=Number(process.env.CUSTOMER_API_PORT||8091);
@@ -31,18 +33,23 @@ function limited(key,max,now){
   if(!item||now>=item.until){if(!item&&attempts.size>=10000)return true;item={count:0,until:now+windowMs};attempts.set(key,item);}
   item.count++;return item.count>max;
 }
-app.post('/api/customer/login',express.json({limit:'4kb'}),(req,res,next)=>{
+app.post(['/api/customer/login','/api/customer/setup-password'],express.json({limit:'4kb'}),(req,res,next)=>{
   const now=Date.now();
   if(now-globalStart>=windowMs){globalStart=now;globalCount=0;}
   globalCount++;
   const email=typeof req.body?.email==='string'?req.body.email.trim().toLowerCase().slice(0,254):'';
   const emailKey=crypto.createHash('sha256').update(email).digest('hex');
-  if(globalCount>500||limited('ip:'+req.ip,30,now)||limited('account:'+emailKey,12,now)){
+  if(globalCount>500||limited('ip:'+req.ip,30,now)||(req.path.endsWith('/login')&&limited('account:'+emailKey,12,now))){
     res.set('Retry-After','300');return res.status(429).json({error:'Try again later'});
   }
   next();
 });
-app.use('/api/customer',customerRoutes(db));
+let sender=null;try{sender=createFcmSender();}catch{console.error('Push configuration unavailable');}
+app.use('/api/customer',customerRoutes(db,{pushEnabled:!!sender}));
+let dispatching=false;const pushTimer=setInterval(async()=>{if(!sender||dispatching)return;dispatching=true;try{await dispatchPush(db,sender);}catch{console.error('Push dispatch unavailable');}finally{dispatching=false;}},15000);pushTimer.unref();
+let generatingReports=false;
+async function reportsTick(){if(generatingReports)return;generatingReports=true;try{await generateDueReports(db);}catch{console.error('Scheduled reports unavailable');}finally{generatingReports=false;}}
+const reportTimer=setInterval(reportsTick,300000);reportTimer.unref();
 app.use((_req,res)=>res.status(404).json({error:'Not found'}));
 app.use((err,_req,res,_next)=>res.status(err?.status===413?413:400).json({error:'Invalid request'}));
 const server=app.listen(port,'127.0.0.1',()=>console.log('Customer API on localhost:'+port));

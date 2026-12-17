@@ -1,9 +1,17 @@
 name: GPS Ecuador - restaurar base y API privada
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/restore-new-vultr.yml']
+    inputs:
+      mode:
+        description: Verificar el VPS sin cambios o aplicar actualización
+        type: choice
+        options:
+          - verify
+          - deploy
+        default: verify
+concurrency:
+  group: gps-vps-release
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
@@ -17,6 +25,7 @@ jobs:
       - name: Restaurar estructura y API en el VPS verificado
         env:
           SSH_KEY: ${{ secrets.GPS_VULTR_SSH_KEY }}
+          RELEASE_MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
           umask 077
@@ -47,7 +56,20 @@ jobs:
           test -s "$hostfile"
           actual=$(ssh-keygen -lf "$hostfile" -E sha256 | awk '{print $2}')
           test "$actual" = 'SHA256:WUWpEGhaFCAhwUPo70AUTMGx3QpcYWvWxAiuf7C+17I' || { echo 'Huella no coincide; acceso cancelado'; exit 1; }
+          if [ "$RELEASE_MODE" = verify ]; then
+            ssh -i "$key" -o UserKnownHostsFile="$hostfile" -o StrictHostKeyChecking=yes -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=12 root@64.176.222.144 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          echo "Read-only VPS readiness"
+          systemctl is-active gps-customer-api gps-teltonika postgresql
+          pg_isready
+          curl -fsS --max-time 5 http://127.0.0.1:8091/health | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{if(JSON.parse(s).status!=="ok")process.exit(1);console.log("API_HEALTH_OK")})'
+          df -Pk /opt /var/backups
+          echo "VPS_PREFLIGHT_OK"
+          REMOTE
+            exit 0
+          fi
+          test "$RELEASE_MODE" = deploy
           bash -n backend/restore-new-vps.sh
           echo "Repository GPS receiver source filenames:"
           git ls-files | grep -Ei 'teltonika|receiver|codec|avl' | head -40 || true
-          tar -C backend -cf - restore-new-vps.sh package.json customer-server.cjs customer-routes.cjs sql/restore-base.sql sql/customer-accounts.sql | ssh -i "$key" -o UserKnownHostsFile="$hostfile" -o StrictHostKeyChecking=yes -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=12 root@64.176.222.144 'set -eu; stage=$(mktemp -d); trap "rm -rf \"$stage\"" EXIT; tar -xf - -C "$stage"; bash "$stage/restore-new-vps.sh"'
+          tar -C backend -cf - restore-new-vps.sh package.json package-lock.json customer-server.cjs customer-routes.cjs customer-portal.html customer-portal.js customer-portal.webmanifest customer-portal-icon.png alert-routes.cjs vehicle-service-routes.cjs commercial-routes.cjs share-routes.cjs recovery-routes.cjs push-routes.cjs fleet-access-routes.cjs billing-routes.cjs lib/alert-engine.cjs lib/trip-stats.cjs sql/restore-base.sql sql/customer-accounts.sql sql/position-telemetry.sql sql/vehicle-alerts.sql sql/signal-alerts.sql sql/maintenance.sql sql/commercial.sql | ssh -i "$key" -o UserKnownHostsFile="$hostfile" -o StrictHostKeyChecking=yes -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=12 root@64.176.222.144 'set -eu; stage=$(mktemp -d); trap "rm -rf \"$stage\"" EXIT; tar -xf - -C "$stage"; bash "$stage/restore-new-vps.sh"'
