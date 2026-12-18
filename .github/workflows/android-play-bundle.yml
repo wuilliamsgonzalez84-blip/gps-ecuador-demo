@@ -2,7 +2,7 @@ name: GPS Ecuador Play Bundle
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [mejoras/mapa-demo-v026]
     paths: ['.github/workflows/android-play-bundle.yml']
 jobs:
   bundle:
@@ -48,7 +48,7 @@ jobs:
           GPS_FIREBASE_SENDER_ID: ${{ vars.GPS_FIREBASE_SENDER_ID }}
           GPS_FIREBASE_API_KEY: ${{ vars.GPS_FIREBASE_API_KEY }}
           GPS_FIREBASE_PROJECT_ID: ${{ vars.GPS_FIREBASE_PROJECT_ID }}
-        run: gradle --no-daemon --stacktrace bundleRelease
+        run: gradle --no-daemon --stacktrace testDebugUnitTest bundleRelease
       - name: Verify app ID
         run: grep -F 'applicationId = "ec.gpsecuador.mobile"' android/app/build.gradle.kts
       - name: Verify signed AAB
@@ -63,7 +63,7 @@ jobs:
       - name: Save signed AAB
         uses: actions/upload-artifact@v4
         with:
-          name: GPS-Ecuador-Play-signed-AAB
+          name: GPS-Ecuador-0.2.6-Play-signed-AAB
           path: android/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
       - name: Remove temporary private key
