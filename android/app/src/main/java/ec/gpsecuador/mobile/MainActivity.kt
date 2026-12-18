@@ -114,7 +114,34 @@ class MainActivity : Activity() {
                 SessionPanel(this@MainActivity, CustomerApi(serverUrl.text.toString().trim()), token) { customerToken == token }.open()
             }
         })
-        val uploadVehicleId = EditText(this).apply { hint = tr("ID del vehículo autorizado"); inputType = android.text.InputType.TYPE_CLASS_NUMBER }
+        val uploadVehicleId = EditText(this)
+        val vehiclePicker = android.widget.Spinner(this).apply { contentDescription = bi("Seleccionar vehículo", "Select vehicle") }
+        val vehicleIds = mutableListOf<Int>()
+        var pickerToken: String? = null
+        fun setVehicles(items: org.json.JSONArray?, token: String?) {
+            pickerToken = null
+            vehicleIds.clear()
+            uploadVehicleId.text.clear()
+            val labels = mutableListOf(bi("Selecciona un vehículo", "Select a vehicle"))
+            if (items != null) for (i in 0 until items.length()) {
+                val item = items.optJSONObject(i) ?: continue
+                val id = item.optInt("id")
+                if (id <= 0 || vehicleIds.contains(id)) continue
+                vehicleIds.add(id)
+                labels.add(item.optString("name", "Vehículo $id"))
+            }
+            vehiclePicker.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
+            pickerToken = token
+            if (vehicleIds.size == 1) { vehiclePicker.setSelection(1); uploadVehicleId.setText(vehicleIds[0].toString()) }
+        }
+        vehiclePicker.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) { uploadVehicleId.text.clear() }
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                val selected = if (pickerToken != null && pickerToken == customerToken) vehicleIds.getOrNull(position-1) else null
+                uploadVehicleId.setText(selected?.toString() ?: "")
+            }
+        }
+        lateinit var mapButton: Button
         val serverHistory = TextView(this).apply { text = tr("Historial del servidor: sin consultar"); setPadding(0, 12, 0, 12); accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE }
         customerStatus = TextView(this).apply { text = tr("Sin sesión iniciada"); accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE }
         account.addView(customerStatus)
@@ -182,7 +209,7 @@ class MainActivity : Activity() {
                         latestAuthorizedRecordedAt = ""
                         latestAuthorizedVehicleId = 0
                         serverHistory.text = tr("Historial del servidor: sin consultar")
-                        uploadVehicleId.text.clear()
+                        setVehicles(vehicles, token)
                         adminButton.visibility = if (role == "admin") android.view.View.VISIBLE else android.view.View.GONE
                         (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
                             .hideSoftInputFromWindow(loginButton.windowToken, 0)
@@ -191,6 +218,7 @@ class MainActivity : Activity() {
                         privateScroll.scrollTo(0, 0)
                         showPrivateDashboard(privateScroll)
                         customerStatus.text = bi("Sesión iniciada. Vehículos autorizados: ${vehicles?.length() ?: 0}. Posiciones disponibles: ${positions?.length() ?: 0}.","Signed in. Authorized vehicles: ${vehicles?.length() ?: 0}. Available positions: ${positions?.length() ?: 0}.")
+                        mapButton.performClick()
                     }
                 } catch (e: Exception) {
                     // A token might have been issued before a subsequent API request failed.
@@ -244,7 +272,7 @@ class MainActivity : Activity() {
             customerToken = null
             login.clear()
             login.setBusy(false)
-            uploadVehicleId.text.clear()
+            setVehicles(null, null)
             serverHistory.text = tr("Historial del servidor: sin consultar")
             PushAlerts.clear(this@MainActivity)
             pendingReport = null
@@ -279,7 +307,12 @@ class MainActivity : Activity() {
                     }.show()
             }
         })
-        vehiclesPanel.addLabeledField(tr("ID del vehículo autorizado"), uploadVehicleId)
+        vehiclesPanel.addView(TextView(this).apply { text = bi("Selecciona tu vehículo", "Select your vehicle") })
+        vehiclesPanel.addView(vehiclePicker)
+        vehiclesPanel.addView(Button(this).apply {
+            text = bi("Demostración de movimiento (simulada)", "Simulated vehicle movement")
+            setOnClickListener { if (customerToken != null) DemoDrive.show(this@MainActivity) }
+        })
         remotePanel.addView(Button(this).apply { text = bi("Activar rastreo automático", "Enable automatic tracking"); tag = BrandUi.Action.BLUE; setOnClickListener {
             val token = customerToken
             val id = uploadVehicleId.text.toString().toIntOrNull()
@@ -391,7 +424,7 @@ class MainActivity : Activity() {
                     })
                 }.show()
         } })
-        val mapButton = Button(this).apply { text = tr("Ver todos mis vehículos en el mapa"); tag = BrandUi.Action.BLUE; setOnClickListener {
+        mapButton = Button(this).apply { text = tr("Ver todos mis vehículos en el mapa"); tag = BrandUi.Action.BLUE; setOnClickListener {
             val token = customerToken
             if (token == null) { customerStatus.text = tr("Inicia sesión para consultar tus vehículos"); return@setOnClickListener }
             val url = serverUrl.text.toString().trim()
@@ -428,21 +461,22 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         if (customerToken != token || isDestroyed || isFinishing) return@runOnUiThread
                         customerStatus.text = bi("Vehículos autorizados: ${vehicles.length()}. Con ubicación: ${markers.length()}.","Authorized vehicles: ${vehicles.length()}. With location: ${markers.length()}.")
-                        if (markers.length() == 0) {
-                            customerStatus.text = tr("No hay ubicaciones registradas para tus vehículos")
-                        } else {
-                            android.app.AlertDialog.Builder(this@MainActivity)
-                                .setTitle(tr("Mapa de mis vehículos"))
-                                .setMessage(tr("El mapa descargará imágenes de OpenStreetMap; el proveedor puede conocer la zona consultada. ¿Continuar?"))
-                                .setNegativeButton(tr("Cancelar"), null)
-                                .setPositiveButton(tr("Ver mapa")) { _, _ ->
-                                    if (customerToken == token) PrivateMapLaunch.open(this@MainActivity, Bundle().apply {
-                                        putString("markersJson", markers.toString())
-                                        putString("serverUrl", url)
-                                        putString("customerToken", token)
-                                    })
-                                }.show()
-                        }
+                        val empty = markers.length() == 0
+                        if (empty) customerStatus.text = tr("No hay ubicaciones registradas para tus vehículos")
+                        android.app.AlertDialog.Builder(this@MainActivity)
+                            .setTitle(tr("Mapa de mis vehículos"))
+                            .setMessage((if (empty) bi("Aún no hay posiciones reales. Puedes practicar en la demostración o abrir el mapa y esperar reportes.\n\n", "No real positions yet. Try the demo or open the map and wait for reports.\n\n") else "") +
+                                tr("El mapa descargará imágenes de OpenStreetMap; el proveedor puede conocer la zona consultada. ¿Continuar?"))
+                            .setNegativeButton(tr("Cancelar"), null)
+                            .setNeutralButton(bi("Demostración", "Demo")) { _, _ -> if (customerToken == token) DemoDrive.show(this@MainActivity) }
+                            .setPositiveButton(tr("Ver mapa")) { _, _ ->
+                                if (customerToken == token) PrivateMapLaunch.open(this@MainActivity, Bundle().apply {
+                                    putString("markersJson", markers.toString())
+                                    putString("vehiclesJson", vehicles.toString())
+                                    putString("serverUrl", url)
+                                    putString("customerToken", token)
+                                })
+                            }.show()
                     }
                 } catch (e: Exception) { runOnUiThread { if (customerToken == token && !isDestroyed && !isFinishing) customerStatus.text = bi("No se pudieron consultar los vehículos: ${e.message}","Could not retrieve vehicles: ${e.message}") } }
             }.start()
