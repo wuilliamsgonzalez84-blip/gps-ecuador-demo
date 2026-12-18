@@ -23,7 +23,16 @@
 <h1>Accede a tus vehículos</h1>
 <p class="muted">Usa tu cuenta de GPS Ecuador. No guardamos tu contraseña ni el token en el navegador.</p>
 <form id="loginForm"><label for="email">Correo electrónico</label><input id="email" type="email" required maxlength="254" autocomplete="username"><label for="password">Contraseña</label><input id="password" type="password" required maxlength="1024" autocomplete="current-password"><p><button id="login">Iniciar sesión</button></p></form>
+<button id="openRecovery" type="button" class="secondary">¿Olvidaste tu contraseña? / Recuperar cuenta</button>
 <p id="loginNotice" role="status" class="error"></p>
+</section>
+<section id="recovery" class="card login" hidden>
+<h1>Recuperar cuenta</h1>
+<p class="muted">Solicita un código al correo registrado o utiliza el código privado que te entregó un administrador. No compartas el código.</p>
+<form id="recoveryRequest"><label for="recoveryEmail">Correo registrado</label><input id="recoveryEmail" type="email" maxlength="254" required autocomplete="email"><p><button id="requestCode">Solicitar código</button></p></form>
+<form id="passwordReset"><label for="recoveryCode">Código privado (64 caracteres)</label><input id="recoveryCode" type="password" required minlength="64" maxlength="64" autocomplete="off" spellcheck="false"><label for="newPassword">Contraseña nueva (mín. 12 caracteres)</label><input id="newPassword" type="password" required minlength="12" maxlength="128" autocomplete="new-password"><label for="confirmPassword">Confirmar contraseña</label><input id="confirmPassword" type="password" required minlength="12" maxlength="128" autocomplete="new-password"><p><button id="resetPassword">Guardar contraseña nueva</button></p></form>
+<p id="recoveryNotice" role="status" aria-live="polite"></p>
+<button id="backLogin" type="button" class="secondary">Volver a iniciar sesión</button>
 </section>
 <section id="dashboard" hidden>
 <h1>Mis vehículos</h1>

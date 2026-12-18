@@ -5,8 +5,14 @@
  const stamp=x=>{const d=new Date(x);return x&&Number.isFinite(+d)?d.toLocaleString('es-EC'):'No disponible';};
  const num=(x,suffix='')=>typeof x==='number'&&Number.isFinite(x)?x.toFixed(2)+suffix:'No disponible';
  const labels={geofence_enter:'Entrada de zona',geofence_exit:'Salida de zona',speed_exceeded:'Exceso de velocidad',gps_report_missing:'Sin reportes',gps_report_restored:'Reportes recuperados',ignition_on:'Encendido',ignition_off:'Apagado',watch_movement:'Movimiento',possible_tow:'Posible remolque',external_voltage_low:'Alimentación baja',external_voltage_restored:'Alimentación recuperada',gps_battery_low:'Batería GPS baja',gps_battery_restored:'Batería GPS recuperada',due:'Vencido',soon:'Próximo',completed:'Completado',scheduled:'Programado',odometer_unknown:'Falta odómetro'};
+ function clearRecovery(){
+  for(const id of ['recoveryEmail','recoveryCode','newPassword','confirmPassword'])el(id).value='';
+  el('recoveryNotice').textContent='';
+  for(const id of ['requestCode','resetPassword'])el(id).disabled=false;
+  el('recovery').hidden=true;el('openRecovery').disabled=false;
+ }
  function closeLocal(message=''){
-  token=null;epoch++;busy=false;el('auth').hidden=false;el('dashboard').hidden=true;el('logout').hidden=true;el('login').disabled=false;el('refresh').disabled=false;el('password').value='';el('email').value='';el('loginNotice').textContent=message;el('vehicles').replaceChildren();clearDetails();
+  token=null;epoch++;busy=false;clearRecovery();el('auth').hidden=false;el('dashboard').hidden=true;el('logout').hidden=true;el('login').disabled=false;el('refresh').disabled=false;el('password').value='';el('email').value='';el('loginNotice').textContent=message;el('vehicles').replaceChildren();clearDetails();
  }
  function clearDetails(){
   for(const id of ['history','alerts','maintenance'])el(id).replaceChildren();
@@ -64,11 +70,39 @@
   finally{if(run===epoch){busy=false;el('refresh').disabled=false;}}
  }
  el('loginForm').addEventListener('submit',async e=>{
-  e.preventDefault();if(busy)return;busy=true;const run=++epoch;el('login').disabled=true;el('loginNotice').textContent='Verificando…';
+  e.preventDefault();if(busy)return;busy=true;const run=++epoch;el('login').disabled=true;el('openRecovery').disabled=true;el('loginNotice').textContent='Verificando…';
   const body={email:el('email').value.trim(),password:el('password').value};el('password').value='';
-  try{const result=await api('/login','POST',body,null);if(run!==epoch)return;if(!/^[a-f0-9]{64}$/.test(result.token))throw Error('Invalid token');token=result.token;el('auth').hidden=true;el('dashboard').hidden=false;el('logout').hidden=false;el('email').value='';busy=false;await refresh();}
+  try{const result=await api('/login','POST',body,null);if(run!==epoch){if(/^[a-f0-9]{64}$/.test(result.token))api('/logout','POST',undefined,result.token).catch(()=>{});return;}if(!/^[a-f0-9]{64}$/.test(result.token))throw Error('Invalid token');token=result.token;el('auth').hidden=true;el('dashboard').hidden=false;el('logout').hidden=false;el('email').value='';busy=false;await refresh();}
   catch(e){if(run===epoch){el('loginNotice').textContent=e.status===429?'Demasiados intentos; espera unos minutos.':'No se pudo iniciar sesión. Comprueba tus datos.';}}
-  finally{if(run===epoch){busy=false;el('login').disabled=false;}}
+  finally{if(run===epoch){busy=false;el('login').disabled=false;el('openRecovery').disabled=false;}}
+ });
+ el('openRecovery').addEventListener('click',()=>{
+  if(token||busy)return;
+  const email=el('email').value.trim();epoch++;clearRecovery();el('password').value='';el('loginNotice').textContent='';el('auth').hidden=true;el('recovery').hidden=false;el('recoveryEmail').value=email;
+ });
+ el('backLogin').addEventListener('click',()=>closeLocal());
+ function beginRecovery(){
+  if(token||busy||el('recovery').hidden)return null;
+  busy=true;const run=++epoch;el('requestCode').disabled=true;el('resetPassword').disabled=true;return run;
+ }
+ function endRecovery(run){if(run===epoch){busy=false;el('requestCode').disabled=false;el('resetPassword').disabled=false;}}
+ el('recoveryRequest').addEventListener('submit',async e=>{
+  e.preventDefault();const email=el('recoveryEmail').value.trim();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254)return;
+  const run=beginRecovery();if(run===null)return;el('recoveryNotice').textContent='Consultando…';
+  try{await api('/recover-password','POST',{email},null);if(run===epoch)el('recoveryNotice').textContent='Si corresponde a una cuenta activa, recibirás un código. Revisa también el correo no deseado.';}
+  catch(e){if(run===epoch)el('recoveryNotice').textContent=e.status===503?'La recuperación por correo no está disponible. Solicita un código privado a soporte.':'No se pudo solicitar el código. Intenta más tarde.';}
+  finally{endRecovery(run);}
+ });
+ el('passwordReset').addEventListener('submit',async e=>{
+  e.preventDefault();const code=el('recoveryCode').value.trim(),password=el('newPassword').value;
+  if(!/^[a-f0-9]{64}$/.test(code)||password.length<12||password.length>128||password!==el('confirmPassword').value){el('recoveryNotice').textContent='Comprueba el código y que las contraseñas coincidan.';return;}
+  const run=beginRecovery();if(run===null)return;
+  for(const id of ['recoveryCode','newPassword','confirmPassword'])el(id).value='';
+  el('recoveryNotice').textContent='Verificando código…';
+  try{await api('/setup-password','POST',{code,password},null);if(run===epoch)closeLocal('Contraseña guardada. Inicia sesión con tu correo y contraseña nueva.');}
+  catch(e){if(run===epoch)el('recoveryNotice').textContent=e.status===429?'Demasiados intentos. Espera unos minutos.':'No se pudo guardar. Comprueba el código, su vigencia y la contraseña.';}
+  finally{endRecovery(run);}
  });
  el('refresh').addEventListener('click',refresh);
  // Freeze selectors while loading, so a response cannot be mistaken for another vehicle.
