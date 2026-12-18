@@ -6,3 +6,10 @@
 - No modifica VPS ni datos; no publica ni interrumpe 0.2.3 en revisión.
 
 - Portal web: recuperación mediante código desde el inicio; pruebas con servicio simulado, no confirma entrega del correo. La versión web sigue siendo una alternativa de navegador para iPhone, no una app nativa.
+
+- Sesiones activas: lista privada de hasta 100 sesiones vigentes y revocación explícita de las demás. No devuelve tokens, IDs, IP ni datos del dispositivo. La sesión actual se conserva. Otros teléfonos con rastreo autenticado pueden requerir inicio nuevo; no usar esta acción en cuenta compartida sin avisar. El servidor antiguo puede devolver 404 hasta desplegar el candidato de API.
+
+## Evidencia y continuación (17 dic. 2026, Miami)
+- Play Console: 0.2.3, código 7, enviado exclusivamente a revisión Alpha; 13 verificadores y Ecuador/Estados Unidos comprobados. No se envió producción. 0.2.4 y 0.2.5 son candidatos sin publicar.
+- 0.2.5 final de código commit cca3f3f3128dc48a52aeabfbce0ba61fcca6f892: Backend checks #50202562016 exitoso; AAB firmado #50202562051 exitoso, artefacto 17184547192. Los trabajos adicionales de APK y AAB sin firma estaban en curso al registrar este estado.
+- Prioridad siguiente: FMC920 físico + Hologram y CA TLS preparada; validar recepción privada, no duplicación, reconexión, ignición y voltaje. Probar dos teléfonos, cuenta admin y usuarios separados. Configurar email transaccional, Firebase y Stripe sandbox con autorización de cuentas/proveedores; no activar cobros reales. Para MFA real del servidor diseñar y probar enrolamiento seguro, recuperación, prevención de reuso y compatibilidad con clientes antiguos. iOS nativo y satélite interno necesitan herramientas/proveedores específicos.
