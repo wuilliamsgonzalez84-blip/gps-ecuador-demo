@@ -2,7 +2,7 @@ name: GPS Ecuador - auditar cuentas sin datos personales
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [ops/audit-tester-login-20261218]
     paths: ['.github/workflows/audit-restored-accounts.yml']
 permissions:
   contents: read
@@ -54,12 +54,12 @@ jobs:
           SELECT 'CUSTOMER_ACCOUNTS_TOTAL=' || count(*) FROM customer_accounts;
           SELECT 'CUSTOMER_ACCOUNTS_ACTIVE=' || count(*) FROM customer_accounts WHERE active=true;
           SELECT 'CUSTOMER_ACCOUNTS_WITH_VEHICLES=' || count(DISTINCT customer_id) FROM customer_vehicle_access;
-          SELECT 'VEHICLES_TOTAL=' || count(*) FROM vehicles;
-          SELECT 'POSITIONS_TOTAL=' || count(*) FROM positions;
+          SELECT 'TESTER_EXISTS=' || count(*) FROM customer_accounts WHERE md5(lower(trim(email)))='ceff1f1930ddc97a3b3eb155f151b5dd';
+          SELECT 'TESTER_ACTIVE=' || count(*) FROM customer_accounts WHERE md5(lower(trim(email)))='ceff1f1930ddc97a3b3eb155f151b5dd' AND active=true;
+          
           COMMIT;
           SQL
-          systemctl is-active --quiet gps-ecuador-backup.timer
-          echo LOCAL_BACKUP_TIMER_ACTIVE
+          echo READ_ONLY_CHECK_COMPLETE
           REMOTE
           curl --connect-timeout 10 --max-time 20 -fsS https://api.gpsecuadorpro.com/api/health
           echo HTTPS_OK
