@@ -1,6 +1,9 @@
 name: GPS Ecuador - activar dominio principal
 on:
   workflow_dispatch:
+  push:
+    branches: [ops/activar-dominio-20261217]
+    paths: ['.github/workflows/activate-main-web-domain.yml']
 permissions:
   contents: read
 jobs:
