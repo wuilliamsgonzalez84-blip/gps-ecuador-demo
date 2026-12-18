@@ -118,5 +118,8 @@ class CustomerApi(private val baseUrl: String) {
         require(path.startsWith("/admin/") || path == "/fleets" || path == "/service-plan")
         return request("/api/customer"+path,method,body,token)
     }
+    fun sessions(token: String): JSONObject = request("/api/customer/sessions", token = token)
+    fun revokeOtherSessions(token: String): JSONObject =
+        request("/api/customer/sessions/revoke-others", "POST", JSONObject().put("consent", true), token)
     fun logout(token: String) { request("/api/customer/logout", "POST", token = token) }
 }

@@ -107,6 +107,13 @@ class MainActivity : Activity() {
         })
         remotePanel.addView(TextView(this).apply { text = bi("Para enviar posiciones, selecciona el ID del vehículo autorizado en Mis vehículos. El envío automático solo se activa con tu permiso y puedes detenerlo desde la notificación.", "To send positions, select an authorized vehicle ID in My vehicles. Automatic tracking starts only with your permission and can be stopped from the notification.") })
         val serverUrl = EditText(this).apply { hint = tr("Servidor HTTPS"); setText("https://api.gpsecuadorpro.com"); isFocusable = false; isCursorVisible = false; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI }
+        settingsPanel.addView(Button(this).apply {
+            text = bi("Sesiones activas y seguridad", "Active sessions and security")
+            setOnClickListener {
+                val token = customerToken ?: return@setOnClickListener
+                SessionPanel(this@MainActivity, CustomerApi(serverUrl.text.toString().trim()), token) { customerToken == token }.open()
+            }
+        })
         val uploadVehicleId = EditText(this).apply { hint = tr("ID del vehículo autorizado"); inputType = android.text.InputType.TYPE_CLASS_NUMBER }
         val serverHistory = TextView(this).apply { text = tr("Historial del servidor: sin consultar"); setPadding(0, 12, 0, 12); accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE }
         customerStatus = TextView(this).apply { text = tr("Sin sesión iniciada"); accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE }

@@ -70,6 +70,20 @@ function createCustomerRoutes(db,options={}){
     catch(e){console.error('Admin list error',e.code);res.status(503).json({error:'Service unavailable'})}
   });
   router.post('/logout',async(req,res)=>{try{await db.query('UPDATE customer_sessions SET revoked_at=now() WHERE id=$1 AND customer_id=$2',[req.sessionId,req.customerId]);res.status(204).end()}catch{res.status(503).json({error:'Service unavailable'})}});
+  // No tokens, IP addresses or device identifiers are returned; only the current account's session times.
+  router.get('/sessions',async(req,res)=>{
+    try{
+      const r=await db.query("SELECT id,created_at,expires_at FROM customer_sessions WHERE customer_id=$1 AND revoked_at IS NULL AND expires_at>now() ORDER BY created_at DESC LIMIT 100",[req.customerId]);
+      res.json({sessions:r.rows.map(s=>({createdAt:s.created_at,expiresAt:s.expires_at,current:String(s.id)===String(req.sessionId)}))});
+    }catch(e){console.error('Session list error',e.code||'unknown');res.status(503).json({error:'Service unavailable'});}
+  });
+  router.post('/sessions/revoke-others',express.json({limit:'1kb'}),async(req,res)=>{
+    if(req.body?.consent!==true)return res.status(400).json({error:'Explicit consent required'});
+    try{
+      const r=await db.query("UPDATE customer_sessions SET revoked_at=now() WHERE customer_id=$1 AND id<>$2 AND revoked_at IS NULL AND expires_at>now()",[req.customerId,req.sessionId]);
+      res.json({revoked:r.rowCount});
+    }catch(e){console.error('Session revoke error',e.code||'unknown');res.status(503).json({error:'Service unavailable'});}
+  });
   router.get('/vehicles',async(req,res)=>{
     try{const r=await db.query('SELECT v.id,v.name,a.display_name,a.map_icon,(a.customer_id IS NOT NULL) AS can_customize FROM vehicles v LEFT JOIN customer_vehicle_access a ON a.vehicle_id=v.id AND a.customer_id=$1 WHERE (EXISTS (SELECT 1 FROM customer_vehicle_access a WHERE a.vehicle_id=v.id AND a.customer_id=$1) OR EXISTS (SELECT 1 FROM customer_accounts ca WHERE ca.id=$1 AND ca.active=true AND ca.role=\'admin\')) ORDER BY v.id',[req.customerId]);res.json({vehicles:r.rows.map(x=>({id:Number(x.id),name:x.display_name??x.name,originalName:x.name,customName:x.display_name??null,icon:x.map_icon??'default',canCustomize:x.can_customize===true}))})}catch(e){console.error('Customer vehicles error',e.code||e.message);res.status(503).json({error:'Service unavailable'})}
   });
