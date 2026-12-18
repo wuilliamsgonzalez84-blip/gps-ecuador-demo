@@ -1,0 +1,100 @@
+name: GPS Ecuador - preflight físico FMC920
+on:
+  workflow_dispatch:
+  push:
+    branches: ['ops/preparar-fmc920-20261218']
+    paths: ['.github/workflows/fmc920-preflight.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Probar transporte TLS aislado y Codec 8/8E
+        run: |
+          node --test backend/tests/teltonika-tls-bridge-test.cjs
+          node backend/tests/teltonika-codec-test.cjs
+      - name: Auditar receptor y proveedores sin mostrar secretos ni modificar datos
+        env:
+          SSH_KEY: ${{ secrets.GPS_VULTR_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          export KEY_PATH="$key"
+          python3 - <<'PY'
+          import os, re, base64
+          from pathlib import Path
+          raw = os.environ["SSH_KEY"].strip().lstrip("\ufeff")
+          raw = raw.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\r", "")
+          if not raw: raise SystemExit("Falta el secreto SSH existente")
+          if raw[:1] in ("'", '"') and raw[-1:] == raw[:1]:
+              raw = raw[1:-1].strip()
+          if "-----BEGIN " not in raw:
+              raw = base64.b64decode(re.sub(r"\s+", "", raw), validate=True).decode("ascii")
+          m = re.fullmatch(r"\s*-----BEGIN (OPENSSH PRIVATE KEY|RSA PRIVATE KEY|EC PRIVATE KEY|PRIVATE KEY)-----\s*(.*?)\s*-----END \1-----\s*", raw, re.S)
+          if not m: raise SystemExit("Formato de clave no admitido")
+          kind, body = m.groups()
+          body = re.sub(r"\s+", "", body)
+          base64.b64decode(body, validate=True)
+          Path(os.environ["KEY_PATH"]).write_text("-----BEGIN "+kind+"-----\n"+"\n".join(body[i:i+64] for i in range(0,len(body),64))+"\n-----END "+kind+"-----\n")
+          PY
+          ssh-keygen -y -P '' -f "$key" >/dev/null
+          hostfile=$(mktemp)
+          trap 'rm -f "$key" "$hostfile"' EXIT
+          ssh-keyscan -T 10 -t ed25519 64.176.222.144 2>/dev/null > "$hostfile"
+          test -s "$hostfile"
+          actual=$(ssh-keygen -lf "$hostfile" -E sha256 | awk '{print $2}')
+          test "$actual" = 'SHA256:WUWpEGhaFCAhwUPo70AUTMGx3QpcYWvWxAiuf7C+17I' || { echo 'Huella no coincide; acceso cancelado'; exit 1; }
+          ssh_opts=(-i "$key" -o UserKnownHostsFile="$hostfile" -o StrictHostKeyChecking=yes -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=12)
+          host=root@64.176.222.144
+          ssh "${ssh_opts[@]}" "$host" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          systemctl is-active gps-customer-api gps-teltonika postgresql
+          pg_isready
+          ss -H -lnt | awk '$4 ~ /:(5027|5028|5528)$/ {print "GPS_LISTENER", $4}'
+          python3 - <<'PY'
+          import os, subprocess
+          pid=subprocess.check_output(['systemctl','show','gps-customer-api','--property=MainPID','--value'],text=True).strip()
+          raw=open('/proc/'+pid+'/environ','rb').read()
+          env=dict(x.split(b'=',1) for x in raw.split(b'\0') if b'=' in x)
+          names=[('EMAIL_RECOVERY',['RECOVERY_EMAIL_FROM','RECOVERY_EMAIL_API_KEY']),('BILLING_SANDBOX',['GPS_STRIPE_TEST_KEY','GPS_STRIPE_TEST_WEBHOOK_SECRET']),('PUSH_FCM',['GPS_FCM_SERVICE_ACCOUNT_FILE'])]
+          for label,keys in names:
+              ready=all(env.get(k.encode(),b'').strip() for k in keys)
+              if label=='PUSH_FCM' and ready:
+                  ready=os.path.isfile(os.fsdecode(env[b'GPS_FCM_SERVICE_ACCOUNT_FILE']))
+              print(label, 'CONFIG_PRESENT' if ready else 'CONFIG_MISSING')
+          PY
+          REMOTE
+      - name: Verificar HTTPS y rutas privadas sin iniciar sesión
+        run: |
+          set -euo pipefail
+          for h in gpsecuadorpro.com www.gpsecuadorpro.com api.gpsecuadorpro.com; do
+            curl -fsS --retry 2 --max-time 15 "https://$h/" >/dev/null
+            echo "HTTPS_OK $h"
+          done
+          curl -fsS --max-time 15 https://api.gpsecuadorpro.com/api/health | python3 -c 'import json,sys;assert json.load(sys.stdin)["status"]=="ok"'
+          curl -fsS --max-time 15 https://gpsecuadorpro.com/panel.html | grep -F 'Mi flota' >/dev/null
+          for p in vehicles positions alert-rules report-subscriptions; do
+            code=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "https://api.gpsecuadorpro.com/api/customer/$p")
+            test "$code" = 401
+            echo "PRIVATE_ROUTE_OK $p"
+          done
+      - name: Comprobar insumos de compilación sin revelar valores
+        env:
+          APP_ID: ${{ vars.GPS_FIREBASE_APP_ID }}
+          SENDER_ID: ${{ vars.GPS_FIREBASE_SENDER_ID }}
+          API_KEY: ${{ vars.GPS_FIREBASE_API_KEY }}
+          PROJECT_ID: ${{ vars.GPS_FIREBASE_PROJECT_ID }}
+          KEYSTORE_B64: ${{ secrets.GPS_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.GPS_UPLOAD_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.GPS_UPLOAD_KEY_PASSWORD }}
+          CERT_SHA256: ${{ vars.GPS_UPLOAD_CERT_SHA256 }}
+        run: |
+          if test -n "$APP_ID" && test -n "$SENDER_ID" && test -n "$API_KEY" && test -n "$PROJECT_ID"; then echo ANDROID_FIREBASE_CONFIG_PRESENT; else echo ANDROID_FIREBASE_CONFIG_MISSING; fi
+          if test -n "$KEYSTORE_B64" && test -n "$STORE_PASSWORD" && test -n "$KEY_PASSWORD" && test -n "$CERT_SHA256"; then echo SIGNING_CONFIG_PRESENT; else echo SIGNING_CONFIG_MISSING; fi
