@@ -183,6 +183,50 @@ class VehicleMapActivity : Activity() {
         refresh.isEnabled = serverUrl != null && token != null
         historyButton.isEnabled = refresh.isEnabled
         autoButton.isEnabled = refresh.isEnabled
+        val satellite = Button(this).apply {
+            text = bi("Ver zona en satélite (Google Maps)", "View satellite area (Google Maps)")
+            isEnabled = refresh.isEnabled
+            setOnClickListener {
+                if(serverUrl == null || token == null) return@setOnClickListener
+                val selected = vehicleIds.getOrNull(vehiclePicker.selectedItemPosition)
+                if(selected == null) { status.text = bi("Selecciona un vehículo autorizado.", "Select an authorized vehicle."); return@setOnClickListener }
+                android.app.AlertDialog.Builder(this@VehicleMapActivity)
+                    .setTitle(bi("Mapa satelital externo", "External satellite map"))
+                    .setMessage(bi("Se abrirá Google Maps centrado en la última ubicación autorizada. Google recibirá sus coordenadas. No es una imagen en vivo ni muestra un marcador de rastreo. ¿Continuar?", "Google Maps will open centered on the latest authorized position. Google will receive its coordinates. This is not a live image or a tracking marker. Continue?"))
+                    .setNegativeButton(tr("Cancelar"), null)
+                    .setPositiveButton(bi("Abrir mapa satelital", "Open satellite map")) { _, _ ->
+                        isEnabled = false
+                        Thread {
+                            try {
+                                val api = CustomerApi(serverUrl)
+                                val vehicles = api.vehicles(token).optJSONArray("vehicles") ?: JSONArray()
+                                val allowed = (0 until vehicles.length()).any { vehicles.optJSONObject(it)?.optInt("id") == selected }
+                                val positions = if (allowed) api.positions(token).optJSONArray("positions") ?: JSONArray() else JSONArray()
+                                val point = (0 until positions.length()).mapNotNull { positions.optJSONObject(it) }.firstOrNull { it.optInt("vehicleId") == selected }
+                                val lat = point?.optDouble("latitude", Double.NaN) ?: Double.NaN
+                                val lon = point?.optDouble("longitude", Double.NaN) ?: Double.NaN
+                                runOnUiThread {
+                                    if (isDestroyed || isFinishing) return@runOnUiThread
+                                    isEnabled = true
+                                    if (!lat.isFinite() || !lon.isFinite() || lat !in -90.0..90.0 || lon !in -180.0..180.0) {
+                                        status.text = bi("Sin ubicación autorizada disponible.", "No authorized position available.")
+                                    } else if(screenVisible) {
+                                        val uri = android.net.Uri.parse("https://www.google.com/maps/@").buildUpon()
+                                            .appendQueryParameter("api","1").appendQueryParameter("map_action","map")
+                                            .appendQueryParameter("center","${lat},${lon}").appendQueryParameter("zoom","16")
+                                            .appendQueryParameter("basemap","satellite").build()
+                                        try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,uri)) }
+                                        catch (_: Exception) { status.text = bi("No hay aplicación de mapas o navegador disponible.", "No map app or browser available.") }
+                                    }
+                                }
+                            } catch (_: Exception) { runOnUiThread {
+                                if(!isDestroyed&&!isFinishing){isEnabled=true;status.text=bi("No se pudo verificar la ubicación autorizada.", "Could not verify authorized position.")}
+                            } }
+                        }.start()
+                    }.show()
+            }
+        }
+        controlsPane.addView(satellite)
         refreshAction = { refresh.performClick() }
         refresh.setOnClickListener {
             if (serverUrl == null || token == null) return@setOnClickListener

@@ -28,3 +28,10 @@ test('parking shortcut reuses scoped watch rules and requires confirmation',()=>
   assert.match(alerts,/if \(watches.isNotEmpty\(\)\)/);
   assert.match(alerts,/setPositiveButton\(bi\("Activar vigilancia",[\s\S]*put\("kind", "watch"\)[\s\S]*api.saveAlertRule/);
 });
+
+test('satellite view requires a deliberate confirmation and freshly authorized coordinates',()=>{
+ const map=get('VehicleMapActivity'), flow=map.slice(map.indexOf('val satellite = Button'),map.indexOf('controlsPane.addView(satellite)'));
+ assert.match(flow,/setPositiveButton\(bi\("Abrir mapa satelital",[\s\S]*api\.vehicles\(token\)[\s\S]*if \(allowed\) api\.positions\(token\)/);
+ assert.match(flow,/lat !in -90\.0\.\.90\.0 \|\| lon !in -180\.0\.\.180\.0/);
+ assert.match(flow,/appendQueryParameter\("basemap","satellite"\)/);
+});
