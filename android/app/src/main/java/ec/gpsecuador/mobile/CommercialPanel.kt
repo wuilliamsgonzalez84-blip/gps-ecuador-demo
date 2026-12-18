@@ -21,6 +21,7 @@ class CommercialPanel(private val activity:Activity,private val api:CustomerApi,
                 "Servidor HTTP 401"->tr("Sesión vencida. Inicia sesión de nuevo.")
                 "Servidor HTTP 403"->tr("No tienes permiso para esta acción.")
                 "Servidor HTTP 409"->tr("Registro existente, suspendido o conflicto.")
+                "Servidor HTTP 503"->bi("La recuperación por correo no está disponible. Contacta a soporte para obtener un código.", "Email recovery is unavailable. Contact support for a code.")
                 else->tr("No se pudo completar la operación.")
             })}
         }}.start()
@@ -55,10 +56,10 @@ class CommercialPanel(private val activity:Activity,private val api:CustomerApi,
             }
         };d.show()
     }
-    fun recoveryMenu(){
+    fun recoveryMenu(initialEmail:String = ""){
         menu(tr("Activación o recuperación"),listOf(tr("Solicitar código por correo"),tr("Ya tengo un código"))){i->
             if(i==1)setupPassword()
-            else form(tr("Recuperar contraseña"),listOf(tr("Correo registrado"))){v->
+            else form(tr("Recuperar contraseña"),listOf(tr("Correo registrado")),initial=listOf(initialEmail)){v->
                 val mail=v[0].trim()
                 if(!mail.contains("@")||mail.length>254)false
                 else {load({api.recoverPassword(mail)}){message(tr("Si el correo corresponde a una cuenta activa, recibirás un código. Revisa también correo no deseado. Si no llega, contacta a soporte."))};true}

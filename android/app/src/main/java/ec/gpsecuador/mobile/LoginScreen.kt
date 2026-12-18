@@ -15,7 +15,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/** Public landing screen: brand and credentials only, without private controls. */
+/** Public landing screen: brand, credentials and account recovery, without private controls. */
 internal class LoginScreen(private val activity: Activity) {
     private fun dp(n: Int) = BrandUi.dp(activity, n)
     private val navy = BrandUi.navy(activity)
@@ -40,6 +40,10 @@ internal class LoginScreen(private val activity: Activity) {
     val submit = Button(activity).apply {
         text = bi("Iniciar sesión", "Sign in")
         tag = BrandUi.Action.BLUE
+    }
+    val recovery = Button(activity).apply {
+        text = bi("¿Olvidaste tu contraseña? / Recuperar cuenta", "Forgot password? / Recover account")
+        tag = BrandUi.Action.SECONDARY
     }
     val status = TextView(activity).apply {
         textSize = 14f
@@ -75,6 +79,7 @@ internal class LoginScreen(private val activity: Activity) {
         form.addView(email, LinearLayout.LayoutParams(-1, -2))
         form.addView(password, LinearLayout.LayoutParams(-1, -2))
         form.addView(submit, LinearLayout.LayoutParams(-1, -2))
+        form.addView(recovery, LinearLayout.LayoutParams(-1, -2))
         form.addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         BrandUi.decorate(form)
         addView(form, android.widget.FrameLayout.LayoutParams(-1, -2))
@@ -97,6 +102,7 @@ internal class LoginScreen(private val activity: Activity) {
         email.isEnabled = !busy
         password.isEnabled = !busy
         submit.isEnabled = !busy
+        recovery.isEnabled = !busy
     }
     fun clear() {
         email.text.clear()

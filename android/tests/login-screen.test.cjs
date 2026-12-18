@@ -6,11 +6,14 @@ const source=path.join(__dirname,'../app/src/main');
 const read=p=>fs.readFileSync(path.join(source,p),'utf8');
 const login=read('java/ec/gpsecuador/mobile/LoginScreen.kt');
 const main=read('java/ec/gpsecuador/mobile/MainActivity.kt');
-test('public screen has original branding, credentials and a single submit action',()=>{
+test('public screen has original branding, credentials, submit and account recovery',()=>{
   assert.match(login,/R\.drawable\.gps_original_logo/);
   assert.match(login,/text = "GPS Ecuador"/);
   assert.equal((login.match(/= EditText\(activity\)/g)||[]).length,2);
-  assert.equal((login.match(/= Button\(activity\)/g)||[]).length,1);
+  assert.equal((login.match(/= Button\(activity\)/g)||[]).length,2);
+  assert.match(login,/val recovery = Button\(activity\)/);
+  assert.match(login,/form\.addView\(submit,[^\n]+\n\s*form\.addView\(recovery,/);
+  assert.match(login,/recovery\.isEnabled = !busy/);
   assert.match(login,/text = bi\("Iniciar sesión", "Sign in"\)/);
   assert.match(login,/TYPE_TEXT_VARIATION_PASSWORD/);
   assert.match(login,/fun clear\(\) \{[\s\S]*password\.text\.clear\(\)/);
@@ -36,4 +39,13 @@ test('no GPS permission request on the login screen and no exported private acti
   const manifest=read('AndroidManifest.xml');
   assert.match(manifest,/<activity android:name="\.VehicleMapActivity" android:exported="false"/);
   assert.match(manifest,/<service android:name="\.LocationService" android:exported="false"/);
+});
+
+test('signed-out recovery reuses the existing verified-code workflow and prevents login races',()=>{
+  const action=main.slice(main.indexOf('login.recovery.setOnClickListener'),main.indexOf('password.setOnEditorActionListener'));
+  assert.match(action,/customerToken != null \|\| !loginButton.isEnabled/);
+  assert.match(action,/password\.text\.clear\(\)/);
+  assert.match(action,/CommercialPanel\(this@MainActivity, CustomerApi\(serverUrl.text.toString\(\).trim\(\)\), null\)/);
+  assert.match(action,/customerToken == null && loginButton.isEnabled/);
+  assert.match(action,/\.recoveryMenu\(email.text.toString\(\).trim\(\)\)/);
 });

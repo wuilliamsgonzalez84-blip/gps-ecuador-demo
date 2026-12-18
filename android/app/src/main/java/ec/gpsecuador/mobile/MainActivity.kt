@@ -170,6 +170,15 @@ class MainActivity : Activity() {
                 }
             }.start()
         }
+        // The same code-based recovery flow is reachable before authentication.
+        login.recovery.setOnClickListener {
+            if (customerToken != null || !loginButton.isEnabled || isDestroyed || isFinishing) return@setOnClickListener
+            password.text.clear()
+            login.showMessage("")
+            CommercialPanel(this@MainActivity, CustomerApi(serverUrl.text.toString().trim()), null) {
+                customerToken == null && loginButton.isEnabled && !isDestroyed && !isFinishing
+            }.recoveryMenu(email.text.toString().trim())
+        }
         password.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE && loginButton.isEnabled) {
                 loginButton.performClick()
@@ -200,7 +209,7 @@ class MainActivity : Activity() {
             if (token != null) releaseSession(serverUrl.text.toString().trim(), token)
         }
         account.addView(Button(this).apply { text = tr("Cerrar sesión privada"); setOnClickListener { signOut() } })
-        // Recovery remains available in the authenticated settings area, not on the landing screen.
+        // Recovery also remains available from authenticated settings after signing out.
         settingsPanel.addView(Button(this).apply {
             text = tr("Activar cuenta o recuperar contraseña")
             setOnClickListener {
