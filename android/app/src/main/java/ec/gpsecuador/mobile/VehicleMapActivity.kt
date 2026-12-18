@@ -92,7 +92,7 @@ class VehicleMapActivity : Activity() {
                     .put("id", launch.getInt("vehicleId", 0)).put("name", tr("Última posición registrada")).put("recordedAt", launch.getString("recordedAt") ?: ""))
             }
         }
-        if (markers.length() == 0) { finish(); return }
+        if (markers.length() == 0 && (launch.getString("customerToken").isNullOrBlank() || launch.getString("serverUrl").isNullOrBlank())) { finish(); return }
 
         latestMarkers = markers
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BrandUi.navy(this@VehicleMapActivity)); protectSystemBars() }
@@ -128,7 +128,16 @@ class VehicleMapActivity : Activity() {
         }
         controlsPane.addView(detailsButton)
         controlsPane.addView(vehicleDetails)
-        val autoButton = Button(this).apply { text = tr("Activar actualización automática (15 s)") }
+        autoRefresh = !launch.getString("customerToken").isNullOrBlank() && !launch.getString("serverUrl").isNullOrBlank()
+        val autoButton = Button(this).apply { text = if (autoRefresh) tr("Detener actualización automática") else tr("Activar actualización automática (15 s)") }
+        if (autoRefresh) status.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
+        if (markers.length() == 0) {
+            status.text = bi("Sin ubicaciones reales todavía. Esperando reportes GPS.", "No real positions yet. Waiting for GPS reports.")
+            controlsPane.addView(Button(this).apply {
+                text = bi("Probar movimiento simulado", "Try simulated movement")
+                setOnClickListener { DemoDrive.show(this@VehicleMapActivity) }
+            })
+        }
         controlsPane.addView(autoButton)
         autoButton.setOnClickListener {
             autoRefresh = !autoRefresh
@@ -166,7 +175,15 @@ class VehicleMapActivity : Activity() {
             if (chosen >= 0) vehiclePicker.setSelection(chosen)
         }
         val initialVehicles = (0 until markers.length()).mapNotNull { markers.optJSONObject(it) }
-            .associate { it.optInt("id") to it.optString("name", tr("Vehículo")) }
+            .associate { it.optInt("id") to it.optString("name", tr("Vehículo")) }.toMutableMap()
+        try {
+            val authorized = JSONArray(launch.getString("vehiclesJson") ?: "[]")
+            for (i in 0 until minOf(authorized.length(), 200)) {
+                val item = authorized.optJSONObject(i) ?: continue
+                val id = item.optInt("id")
+                if (id > 0) initialVehicles[id] = item.optString("name", tr("Vehículo"))
+            }
+        } catch (_: Exception) { }
         updateVehicles(initialVehicles)
         controls.addView(vehiclePicker)
         val refresh = Button(this).apply { text = tr("Actualizar"); tag = BrandUi.Action.BLUE }
@@ -490,7 +507,7 @@ class VehicleMapActivity : Activity() {
                   const power = document.createElement('div');
                   power.textContent = loc('Alimentación: ','Power supply: ')+voltLabel(p.externalMv)+loc(' · Batería GPS: ',' · GPS battery: ')+voltLabel(p.internalMv);
                   label.appendChild(power);
-                  const glyph = ({car:'🚗',pickup:'🛻',motorcycle:'🏍',truck:'🚚'})[p.icon];
+                  const glyph = ({car:'🚗',pickup:'🛻',motorcycle:'🏍',truck:'🚚'})[p.icon] || '🚗';
                   if (typeof glyph === 'string') {
                     const marker = document.createElement('div');
                     marker.textContent = glyph;
