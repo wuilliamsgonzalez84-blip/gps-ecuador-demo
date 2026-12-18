@@ -1,4 +1,4 @@
-name: GPS Ecuador - canal cifrado temporal para restablecer probador
+name: GPS Ecuador - restablecer solo probador y validar HTTPS
 on:
   workflow_dispatch:
   push:
@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Preparar clave publica temporal sin mostrar secretos
+      - name: Restablecer exclusivamente el probador y verificar sin registrar credenciales
         env:
           SSH_KEY: ${{ secrets.GPS_VULTR_SSH_KEY }}
         run: |
@@ -51,12 +51,54 @@ jobs:
           set -euo pipefail
           umask 077
           d=/root/gps-reset-tester-20261218
-          mkdir -m 700 "$d"
-          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$d/decrypt.pem" 2>/dev/null
-          chmod 600 "$d/decrypt.pem"
-          printf 'RESET_PUBLIC_KEY_B64='
-          openssl pkey -in "$d/decrypt.pem" -pubout | base64 -w0
-          printf '\n'
+          test -f "$d/decrypt.pem"
+          trap 'rm -f "$d/decrypt.pem"; rmdir "$d" 2>/dev/null || true' EXIT
+          python3 - <<'PY'
+          import base64, hashlib, json, pathlib, re, secrets, subprocess, urllib.request, urllib.error
+          key='/root/gps-reset-tester-20261218/decrypt.pem'
+          pwd=subprocess.run(['openssl','pkeyutl','-decrypt','-inkey',key,'-pkeyopt','rsa_padding_mode:oaep','-pkeyopt','rsa_oaep_md:sha256'],input=base64.b64decode('aiKS6cUBs5ahm7SMjYbFzCduZjKxJqcauQ6nf1rRM7lMVAVQF/j6X2koPm0qzGmM1kFbc7qvXkJ9eo3tMp49fRJ173H0/0wiB0+qcAL2cqYFFNNxU+fqKq6kgXNJ+K2m44ruli4O48+yA14FQGqr+149BJc/QtLC7V1MZ1CoDWMKlvuagSx1ED3rK4+6DgqbAanyBYJFoYkzubAx7KRgeHh05lX8pfJqtYroXi6jsAAhpt6OjVhJ+3T+Ar6WCI/1F7mPEPP63vNoHE9ilSzkq9XZWhgxKTtyCrkvFt9cguvYp6aQQ1T06SnHxkiiC/5heJzrjJyuM6PTfP99jF9ffL/GfzNYC1a1z0Asyky6n6ofWIYrWf23giYi+sWWVW6OZG2s9j9YdSw2j39Sz9d+qlLDLZOJj8XNuy3/CDkjfJmcVGNZrOTQDm6M14Pm/41fY7J9YPkMd9nReJ1OdpsGvRzzukGHqTySqhcY2dWXd6aPIwyAp2hNl5HJkRrIcE0l',validate=True),capture_output=True,check=True).stdout.decode()
+          assert re.fullmatch(r'[A-Za-z0-9]{24}',pwd)
+          def db(sql):
+              result=subprocess.run(['runuser','-u','postgres','--','psql','-X','-qAt','-v','ON_ERROR_STOP=1','-d','gps_ecuador'],input=sql.encode(),capture_output=True)
+              if result.returncode: raise RuntimeError('Database operation failed')
+              return result.stdout.decode().strip()
+          condition="md5(lower(trim(email)))='ceff1f1930ddc97a3b3eb155f151b5dd' AND active=true AND role='customer'"
+          row=db("SELECT id||'|'||email||'|'||password_hash FROM customer_accounts WHERE "+condition+";")
+          assert len(row.splitlines())==1
+          ident,email,old=row.split('|')
+          assert ident.isdigit() and re.fullmatch(r'[0-9a-f]{32}:[0-9a-f]{128}',old)
+          salt=secrets.token_bytes(16)
+          new=salt.hex()+':'+hashlib.scrypt(pwd.encode(),salt=salt,n=16384,r=8,p=1,dklen=64,maxmem=64*1024*1024).hex()
+          count=db("SELECT count(*) FROM customer_vehicle_access WHERE customer_id="+ident+";")
+          assert int(count)>0
+          changed=db("UPDATE customer_accounts SET password_hash='"+new+"' WHERE id="+ident+" AND "+condition+" AND password_hash='"+old+"' RETURNING id;")
+          assert changed==ident
+          token=None
+          def request(path,body=None,token=None):
+              headers={'Accept':'application/json'}
+              if token: headers['Authorization']='Bearer '+token
+              if body is not None: headers['Content-Type']='application/json'
+              req=urllib.request.Request('https://api.gpsecuadorpro.com/api/customer/'+path,data=json.dumps(body).encode() if body is not None else None,headers=headers)
+              with urllib.request.urlopen(req,timeout=10) as res:
+                  data=res.read()
+                  return json.loads(data) if data else {}
+          try:
+              logged=request('login',{'email':email,'password':pwd})
+              token=logged['token']
+              assert logged['role']=='customer' and request('me',token=token)['role']=='customer'
+              assert len(request('vehicles',token=token)['vehicles'])==int(count)
+              print('TESTER_PASSWORD_RESET_VERIFIED_HTTPS')
+              print('TESTER_VEHICLE_ACCESS_PRESERVED')
+          except Exception:
+              restored=db("UPDATE customer_accounts SET password_hash='"+old+"' WHERE id="+ident+" AND password_hash='"+new+"' RETURNING id;")
+              print('RESET_ROLLED_BACK' if restored==ident else 'RESET_ROLLBACK_REQUIRES_REVIEW')
+              raise RuntimeError('New credentials failed verification') from None
+          finally:
+              if token:
+                  try: request('logout',{},token)
+                  except Exception: pass
+          print('OWNER_ACCOUNT_UNCHANGED')
+          PY
           REMOTE
           curl --connect-timeout 10 --max-time 20 -fsS https://api.gpsecuadorpro.com/api/health
           echo HTTPS_OK
