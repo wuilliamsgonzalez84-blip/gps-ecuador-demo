@@ -20,6 +20,7 @@ import java.time.Instant
 class MainActivity : Activity() {
     @Volatile private var customerToken: String? = null
     private val loginGate = LoginGate()
+    private var devicePrompt: CancellationSignal? = null
     private var pendingReport: Pair<String, ByteArray>? = null
     private fun exportReport(token: String, bytes: ByteArray) {
         if (customerToken != token) return
@@ -57,6 +58,7 @@ class MainActivity : Activity() {
         Language.init(this)
         Appearance.apply(this)
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         // The login and private dashboard have independent view hierarchies.
         // Only the login screen is attached until the server accepts the credentials.
         val login = LoginScreen(this)
@@ -78,6 +80,31 @@ class MainActivity : Activity() {
         val settingsPanel = BrandUi.section(root, bi("Configuración y privacidad", "Settings and privacy"))
         settingsPanel.addView(Button(this).apply { text = tr("Idioma / Language"); setOnClickListener { Language.choose(this@MainActivity) } })
         settingsPanel.addView(Button(this).apply { text = tr("Apariencia: claro, oscuro o sistema"); setOnClickListener { Appearance.choose(this@MainActivity) } })
+        if (Build.VERSION.SDK_INT >= 30) settingsPanel.addView(Button(this).apply {
+            fun refreshLabel() { text = if (DeviceVerification.enabled(this@MainActivity))
+                bi("Verificación del teléfono: activa", "Device verification: on") else bi("Verificación del teléfono: desactivada", "Device verification: off") }
+            refreshLabel()
+            setOnClickListener {
+                val token = customerToken ?: return@setOnClickListener
+                val next = !DeviceVerification.enabled(this@MainActivity)
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle(bi("Huella, rostro o PIN del teléfono", "Fingerprint, face or device PIN"))
+                    .setMessage(if(next) bi("Añade una verificación local antes de iniciar sesión. Aún se requiere tu correo y contraseña. No guardamos datos biométricos.", "Add local verification before signing in. Your email and password are still required. We do not store biometric data.") else bi("¿Desactivar esta verificación local en este teléfono?", "Turn off local verification on this phone?"))
+                    .setNegativeButton(tr("Cancelar"), null)
+                    .setPositiveButton(tr("Aceptar")) { _, _ ->
+                        isEnabled = false
+                        devicePrompt = DeviceVerification.authenticate(this@MainActivity) { success ->
+                            devicePrompt = null
+                            if(!isDestroyed && !isFinishing && customerToken == token) {
+                                if(success) DeviceVerification.setEnabled(this@MainActivity, next)
+                                else customerStatus.text = bi("Verificación no completada", "Verification not completed")
+                                refreshLabel()
+                                isEnabled = true
+                            }
+                        }
+                    }.show()
+            }
+        })
         remotePanel.addView(TextView(this).apply { text = bi("Para enviar posiciones, selecciona el ID del vehículo autorizado en Mis vehículos. El envío automático solo se activa con tu permiso y puedes detenerlo desde la notificación.", "To send positions, select an authorized vehicle ID in My vehicles. Automatic tracking starts only with your permission and can be stopped from the notification.") })
         val serverUrl = EditText(this).apply { hint = tr("Servidor HTTPS"); setText("https://api.gpsecuadorpro.com"); isFocusable = false; isCursorVisible = false; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI }
         val uploadVehicleId = EditText(this).apply { hint = tr("ID del vehículo autorizado"); inputType = android.text.InputType.TYPE_CLASS_NUMBER }
@@ -126,8 +153,9 @@ class MainActivity : Activity() {
             }
             val attempt = loginGate.begin() ?: return@setOnClickListener
             login.setBusy(true)
-            login.showMessage(bi("Conectando…", "Connecting…"))
-            Thread {
+            val connect: () -> Unit = {
+                login.showMessage(bi("Conectando…", "Connecting…"))
+                Thread {
                 var issuedToken: String? = null
                 try {
                     val api = CustomerApi(url)
@@ -168,7 +196,22 @@ class MainActivity : Activity() {
                         }
                     }
                 }
-            }.start()
+                }.start()
+            }
+            if (DeviceVerification.enabled(this@MainActivity)) {
+                login.showMessage(bi("Confirma tu identidad en el teléfono", "Verify your identity on the phone"))
+                devicePrompt = DeviceVerification.authenticate(this@MainActivity) { success ->
+                    devicePrompt = null
+                    if (!isDestroyed && !isFinishing) {
+                        if (success) connect()
+                        else if (loginGate.complete(attempt, false)) {
+                            login.setBusy(false)
+                            password.text.clear()
+                            login.showMessage(bi("Verificación del teléfono cancelada o no disponible.", "Device verification canceled or unavailable."))
+                        }
+                    }
+                }
+            } else connect()
         }
         // The same code-based recovery flow is reachable before authentication.
         login.recovery.setOnClickListener {
@@ -188,6 +231,9 @@ class MainActivity : Activity() {
         fun signOut() {
             val token = customerToken
             loginGate.cancel()
+            devicePrompt?.cancel()
+            devicePrompt = null
+            PrivateMapLaunch.clear()
             customerToken = null
             login.clear()
             login.setBusy(false)
@@ -328,13 +374,13 @@ class MainActivity : Activity() {
                 .setMessage(tr("Para mostrar el mapa se descargarán imágenes de OpenStreetMap. El proveedor de mapas puede recibir información de la zona consultada. ¿Continuar?"))
                 .setNegativeButton(tr("Cancelar"), null)
                 .setPositiveButton(tr("Ver mapa")) { _, _ ->
-                    if (customerToken == token) startActivity(Intent(this@MainActivity, VehicleMapActivity::class.java).apply {
-                        putExtra("latitude", loc.first)
-                        putExtra("longitude", loc.second)
-                        putExtra("serverUrl", serverUrl.text.toString().trim())
-                        putExtra("customerToken", token)
-                        putExtra("vehicleId", id)
-                        putExtra("recordedAt", recordedAt)
+                    if (customerToken == token) PrivateMapLaunch.open(this@MainActivity, Bundle().apply {
+                        putDouble("latitude", loc.first)
+                        putDouble("longitude", loc.second)
+                        putString("serverUrl", serverUrl.text.toString().trim())
+                        putString("customerToken", token)
+                        putInt("vehicleId", id)
+                        putString("recordedAt", recordedAt)
                     })
                 }.show()
         } })
@@ -383,10 +429,10 @@ class MainActivity : Activity() {
                                 .setMessage(tr("El mapa descargará imágenes de OpenStreetMap; el proveedor puede conocer la zona consultada. ¿Continuar?"))
                                 .setNegativeButton(tr("Cancelar"), null)
                                 .setPositiveButton(tr("Ver mapa")) { _, _ ->
-                                    if (customerToken == token) startActivity(Intent(this@MainActivity, VehicleMapActivity::class.java).apply {
-                                        putExtra("markersJson", markers.toString())
-                                        putExtra("serverUrl", url)
-                                        putExtra("customerToken", token)
+                                    if (customerToken == token) PrivateMapLaunch.open(this@MainActivity, Bundle().apply {
+                                        putString("markersJson", markers.toString())
+                                        putString("serverUrl", url)
+                                        putString("customerToken", token)
                                     })
                                 }.show()
                         }
@@ -494,6 +540,9 @@ class MainActivity : Activity() {
     }
     override fun onDestroy() {
         loginGate.cancel()
+        devicePrompt?.cancel()
+        devicePrompt = null
+        PrivateMapLaunch.clear()
         super.onDestroy()
     }
     override fun onResume() {

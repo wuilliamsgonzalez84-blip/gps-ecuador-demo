@@ -51,9 +51,36 @@ class AlertsPanel(
         if (!active()) return
         AlertDialog.Builder(activity)
             .setTitle(tr("Alertas y geocercas"))
-            .setItems(arrayOf(tr("Bandeja de alertas"), tr("Configurar reglas"))) { _, index ->
-                if (index == 0) inbox() else rules()
+            .setItems(arrayOf(tr("Bandeja de alertas"), tr("Configurar reglas"), bi("Modo estacionamiento", "Parking mode"))) { _, index ->
+                when(index) { 0 -> inbox(); 1 -> rules(); else -> parkingMode() }
             }.setNegativeButton(tr("Cerrar"), null).show()
+    }
+    private fun parkingMode() {
+        load({ Pair(api.alertRules(token), api.vehicles(token)) }) { pair ->
+            val vehicles = entries(pair.second.optJSONArray("vehicles") ?: JSONArray())
+            val existing = entries(pair.first.optJSONArray("rules") ?: JSONArray())
+            if (vehicles.isEmpty()) { message(tr("Primero necesitas un vehículo autorizado.")); return@load }
+            AlertDialog.Builder(activity).setTitle(bi("Vigilar vehículo estacionado", "Watch parked vehicle"))
+                .setItems(vehicles.map { it.optString("name") }.toTypedArray()) { _, index ->
+                    val vehicle = vehicles[index]
+                    val id = vehicle.optLong("id")
+                    val watches = existing.filter { it.optLong("vehicleId") == id && it.optString("kind") == "watch" }
+                    if (watches.isNotEmpty()) {
+                        AlertDialog.Builder(activity).setTitle(bi("Reglas de vigilancia existentes", "Existing watch rules"))
+                            .setItems(watches.map { it.optString("name") + " · " + if(it.optBoolean("enabled")) bi("Activa","Enabled") else bi("Pausada","Paused") }.toTypedArray()) { _, i ->
+                                editRule("watch", listOf(vehicle), watches[i])
+                            }.setNegativeButton(tr("Cancelar"), null).show()
+                    } else {
+                        AlertDialog.Builder(activity).setTitle(bi("Activar modo estacionamiento", "Enable parking mode"))
+                            .setMessage(bi("Activar solo cuando el vehículo esté estacionado. La regla avisa de movimiento confirmado por el GPS; depende de que el equipo siga reportando. No bloquea ni inmoviliza el vehículo. Recuerda pausarla antes de conducir.", "Enable only when parked. The rule alerts on confirmed GPS movement and depends on tracker reports. It does not immobilize the vehicle. Pause it before driving."))
+                            .setNegativeButton(tr("Cancelar"), null)
+                            .setPositiveButton(bi("Activar vigilancia", "Enable watch")) { _, _ ->
+                                val body = JSONObject().put("vehicleId", id).put("name", "Vigilancia de estacionamiento").put("kind", "watch").put("enabled", true)
+                                load({ api.saveAlertRule(token, body) }) { parkingMode() }
+                            }.show()
+                    }
+                }.setNegativeButton(tr("Cancelar"), null).show()
+        }
     }
     private fun label(kind: String) = when (kind) {
         "geofence_enter" -> tr("Entrada de zona")

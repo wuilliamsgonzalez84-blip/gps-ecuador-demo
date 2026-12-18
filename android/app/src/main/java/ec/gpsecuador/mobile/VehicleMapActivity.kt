@@ -58,8 +58,10 @@ class VehicleMapActivity : Activity() {
         Language.init(this)
         Appearance.apply(this)
         super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
+        val launch = PrivateMapLaunch.take(intent.getStringExtra("mapLaunchId")) ?: run { finish(); return }
         val markers = JSONArray()
-        val supplied = intent.getStringExtra("markersJson")
+        val supplied = launch.getString("markersJson")
         if (supplied != null && supplied.length < 100000) {
             try {
                 val source = JSONArray(supplied)
@@ -83,11 +85,11 @@ class VehicleMapActivity : Activity() {
             } catch (_: Exception) { }
         }
         if (markers.length() == 0) {
-            val lat = intent.getDoubleExtra("latitude", Double.NaN)
-            val lon = intent.getDoubleExtra("longitude", Double.NaN)
+            val lat = launch.getDouble("latitude", Double.NaN)
+            val lon = launch.getDouble("longitude", Double.NaN)
             if (lat.isFinite() && lon.isFinite() && lat in -90.0..90.0 && lon in -180.0..180.0) {
                 markers.put(JSONObject().put("latitude", lat).put("longitude", lon)
-                    .put("id", intent.getIntExtra("vehicleId", 0)).put("name", tr("Última posición registrada")).put("recordedAt", intent.getStringExtra("recordedAt") ?: ""))
+                    .put("id", launch.getInt("vehicleId", 0)).put("name", tr("Última posición registrada")).put("recordedAt", launch.getString("recordedAt") ?: ""))
             }
         }
         if (markers.length() == 0) { finish(); return }
@@ -160,7 +162,7 @@ class VehicleMapActivity : Activity() {
             vehicleIds.addAll(normalized.keys.sorted())
             vehiclePicker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
                 vehicleIds.map { id -> normalized[id] ?: bi("Vehículo $id","Vehicle $id") })
-            val chosen = vehicleIds.indexOf(previous ?: intent.getIntExtra("vehicleId", 0))
+            val chosen = vehicleIds.indexOf(previous ?: launch.getInt("vehicleId", 0))
             if (chosen >= 0) vehiclePicker.setSelection(chosen)
         }
         val initialVehicles = (0 until markers.length()).mapNotNull { markers.optJSONObject(it) }
@@ -176,8 +178,8 @@ class VehicleMapActivity : Activity() {
         val historyButton = Button(this).apply { text = tr("Ver historial"); tag = BrandUi.Action.PRIMARY }
         historyControls.addView(historyButton)
         controlsPane.addView(historyControls)
-        val serverUrl = intent.getStringExtra("serverUrl")
-        val token = intent.getStringExtra("customerToken")
+        val serverUrl = launch.getString("serverUrl")
+        val token = launch.getString("customerToken")
         refresh.isEnabled = serverUrl != null && token != null
         historyButton.isEnabled = refresh.isEnabled
         autoButton.isEnabled = refresh.isEnabled
