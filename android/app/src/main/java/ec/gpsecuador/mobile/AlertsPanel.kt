@@ -86,6 +86,8 @@ class AlertsPanel(
         "geofence_enter" -> tr("Entrada de zona")
         "geofence_exit" -> tr("Salida de zona")
         "speed_exceeded" -> tr("Exceso de velocidad")
+        "route_deviation" -> bi("Desviación de ruta", "Route deviation")
+        "route_restored" -> bi("Retorno al corredor", "Returned to corridor")
         "gps_report_missing" -> tr("Sin reportes GPS recientes")
         "gps_report_restored" -> tr("Reportes GPS recuperados")
         "ignition_on" -> tr("Ignición activada")
@@ -126,6 +128,7 @@ class AlertsPanel(
         }
     }
     private var scheduleSupported=false
+    private var routeSupported=false
     private fun clock(min:Int)=String.format(java.util.Locale.US,"%02d:%02d",min/60,min%60)
     private fun minute(value:String):Int? {
         val pieces=value.trim().split(":")
@@ -137,11 +140,13 @@ class AlertsPanel(
     private fun rules() {
         load({ Pair(api.alertRules(token), api.vehicles(token)) }) { pair ->
             scheduleSupported=pair.first.optBoolean("scheduledGeofences")
+            routeSupported=pair.first.optBoolean("routeCorridors")
             val rows = entries(pair.first.optJSONArray("rules") ?: JSONArray())
             val vehicles = entries(pair.second.optJSONArray("vehicles") ?: JSONArray())
             val items = rows.map { r ->
                 val setting = when (r.optString("kind")) {
                     "speed" -> "${r.optInt("limitKmh")} km/h"
+                    "route" -> bi("Corredor ${r.optInt("routeWidthMeters")} m", "Corridor ${r.optInt("routeWidthMeters")} m")
                     "signal" -> bi("${r.optInt("silenceMinutes")} min sin reportes","${r.optInt("silenceMinutes")} min without reports")
                     "ignition" -> tr("Cambios de ignición")
                     "watch" -> tr("Vigilancia de movimiento")
@@ -157,8 +162,8 @@ class AlertsPanel(
             builder.setPositiveButton(tr("Nueva regla")) { _, _ ->
                 if (vehicles.isEmpty()) message(tr("Primero necesitas un vehículo autorizado."))
                 else AlertDialog.Builder(activity).setTitle(tr("Tipo de regla"))
-                    .setItems(arrayOf(tr("Límite de velocidad"), tr("Geocerca circular"), tr("Ausencia de reportes GPS"), tr("Cambios de ignición"), tr("Vigilancia de movimiento"), tr("Posible remolque"), tr("Alimentación externa baja"), tr("Batería interna GPS baja"))) { _, type ->
-                        editRule(listOf("speed", "geofence", "signal", "ignition", "watch", "tow", "external_power", "internal_battery")[type], vehicles, null)
+                    .setItems(arrayOf(tr("Límite de velocidad"), tr("Geocerca circular"), tr("Ausencia de reportes GPS"), tr("Cambios de ignición"), tr("Vigilancia de movimiento"), tr("Posible remolque"), tr("Alimentación externa baja"), tr("Batería interna GPS baja")) + if(routeSupported) arrayOf(bi("Desviación de ruta", "Route deviation")) else emptyArray<String>()) { _, type ->
+                        editRule(listOf("speed", "geofence", "signal", "ignition", "watch", "tow", "external_power", "internal_battery", "route")[type], vehicles, null)
                     }.setNegativeButton(tr("Cancelar"), null).show()
             }.setNegativeButton(tr("Cerrar"), null).show()
         }
@@ -278,7 +283,7 @@ class AlertsPanel(
     }
     private fun editRule(kind: String, vehicles: List<JSONObject>, previous: JSONObject?) {
         if (!active()) return
-        if (kind !in listOf("speed", "geofence", "signal", "ignition", "watch", "tow", "external_power", "internal_battery")) { message(tr("Tipo de regla no compatible")); return }
+        if (kind !in listOf("speed", "geofence", "signal", "ignition", "watch", "tow", "external_power", "internal_battery", "route")) { message(tr("Tipo de regla no compatible")); return }
         val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(36, 16, 36, 16) }
         val picker = Spinner(activity)
         val options = if (previous == null) vehicles else vehicles.filter { it.optLong("id") == previous.optLong("vehicleId") }
@@ -296,16 +301,28 @@ class AlertsPanel(
         val voltageRule = kind in listOf("external_power", "internal_battery")
         val value = if (ioRule) EditText(activity) else field(when (kind) {
                 "speed" -> tr("Límite (10–200 km/h)")
+                "route" -> bi("Tolerancia a cada lado (100–5000 m)", "Tolerance on each side (100–5000 m)")
                 "signal" -> tr("Minutos sin reportes (5–1440)")
                 "external_power", "internal_battery" -> tr("Umbral en mV (100–60 000)")
                 else -> "Radio (100–50 000 m)"
             }, when (kind) {
                 "speed" -> previous?.optInt("limitKmh")?.toString() ?: "80"
+                "route" -> previous?.optInt("routeWidthMeters")?.toString() ?: "300"
                 "signal" -> previous?.optInt("silenceMinutes")?.toString() ?: "15"
                 "external_power", "internal_battery" -> previous?.optInt("voltageLimitMv")?.toString() ?: ""
                 else -> previous?.optInt("radiusMeters")?.toString() ?: "300"
             },
             InputType.TYPE_CLASS_NUMBER)
+        val routeText = if (kind == "route") {
+            body.addView(TextView(activity).apply { text = bi("Puntos en orden, latitud,longitud por línea (2–60). El corredor une los puntos; no calcula calles. Dos reportes GPS confirman el desvío.", "Ordered points, latitude,longitude per line (2–60). The corridor joins points; it is not road routing. Two GPS reports confirm deviation.") })
+            EditText(activity).apply {
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                minLines = 4; maxLines = 8
+                val old=previous?.optJSONArray("routePoints")
+                if(old!=null) setText(entries(old).joinToString("\n") { "${it.optDouble("latitude")},${it.optDouble("longitude")}" })
+                body.addView(this)
+            }
+        } else null
         var scheduled:CheckBox?=null
         var startField:EditText?=null
         var endField:EditText?=null
@@ -370,7 +387,7 @@ class AlertsPanel(
         val enabled = CheckBox(activity).apply { text = tr("Activar regla"); isChecked = previous?.optBoolean("enabled") ?: (!ioRule && !voltageRule) }
         body.addView(enabled)
         val scroll = ScrollView(activity).apply { addView(body) }
-        val dialog = AlertDialog.Builder(activity).setTitle(when(kind) { "speed" -> tr("Límite de velocidad"); "signal" -> tr("Ausencia de reportes GPS"); "ignition" -> tr("Cambios de ignición"); "watch" -> tr("Vigilancia de movimiento"); "tow" -> tr("Posible remolque"); "external_power" -> tr("Alimentación externa baja"); "internal_battery" -> tr("Batería interna GPS baja"); else -> tr("Geocerca circular") })
+        val dialog = AlertDialog.Builder(activity).setTitle(when(kind) { "speed" -> tr("Límite de velocidad"); "route" -> bi("Desviación de ruta", "Route deviation"); "signal" -> tr("Ausencia de reportes GPS"); "ignition" -> tr("Cambios de ignición"); "watch" -> tr("Vigilancia de movimiento"); "tow" -> tr("Posible remolque"); "external_power" -> tr("Alimentación externa baja"); "internal_battery" -> tr("Batería interna GPS baja"); else -> tr("Geocerca circular") })
             .setView(scroll).setNegativeButton(tr("Cancelar"), null).setPositiveButton(tr("Guardar"), null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -379,11 +396,25 @@ class AlertsPanel(
                 val title = name.text.toString().trim()
                 val n = value.text.toString().toIntOrNull()
                 if (vehicle <= 0 || title.isEmpty() || title.length > 80) { name.error = tr("Nombre requerido (máximo 80 caracteres)"); return@setOnClickListener }
-                if (!ioRule && (n == null || (kind == "speed" && n !in 10..200) || (kind == "geofence" && n !in 100..50000) || (kind == "signal" && n !in 5..1440) || (voltageRule && n !in 100..60000))) {
+                if (!ioRule && (n == null || (kind == "speed" && n !in 10..200) || (kind == "geofence" && n !in 100..50000) || (kind == "route" && n !in 100..5000) || (kind == "signal" && n !in 5..1440) || (voltageRule && n !in 100..60000))) {
                     value.error = tr("Valor fuera del rango"); return@setOnClickListener
                 }
                 val json = JSONObject().put("vehicleId", vehicle).put("name", title).put("kind", kind).put("enabled", enabled.isChecked)
                 if (kind == "speed") json.put("limitKmh", n)
+                else if (kind == "route") {
+                    val points = JSONArray()
+                    val lines = routeText?.text.toString().lines().filter { it.isNotBlank() }
+                    if(lines.size !in 2..60) { routeText?.error=bi("Introduce 2–60 puntos", "Enter 2–60 points"); return@setOnClickListener }
+                    for(line in lines) {
+                        val pair = line.split(",")
+                        val x=pair.getOrNull(0)?.trim()?.toDoubleOrNull(); val y=pair.getOrNull(1)?.trim()?.toDoubleOrNull()
+                        if(pair.size!=2 || x==null || y==null || !x.isFinite() || !y.isFinite() || x !in -85.0..85.0 || y !in -180.0..180.0) {
+                            routeText?.error=bi("Coordenadas inválidas", "Invalid coordinates"); return@setOnClickListener
+                        }
+                        points.put(JSONObject().put("latitude",x).put("longitude",y))
+                    }
+                    json.put("routePoints",points).put("routeWidthMeters",n)
+                }
                 else if (kind == "signal") json.put("silenceMinutes", n)
                 else if (voltageRule) json.put("voltageLimitMv", n)
                 else if (kind == "geofence") {

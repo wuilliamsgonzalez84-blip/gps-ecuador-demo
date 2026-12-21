@@ -326,6 +326,15 @@ class MainActivity : Activity() {
         vehiclesPanel.addView(TextView(this).apply { text = bi("Selecciona tu vehículo", "Select your vehicle") })
         vehiclesPanel.addView(vehiclePicker)
         vehiclesPanel.addView(Button(this).apply {
+            text = bi("Centro de control y diagnóstico", "Control center and diagnostics")
+            setOnClickListener {
+                val token = customerToken ?: return@setOnClickListener
+                OperationsPanel(this@MainActivity, CustomerApi(serverUrl.text.toString().trim()), token) {
+                    customerToken == token
+                }.open()
+            }
+        })
+        vehiclesPanel.addView(Button(this).apply {
             text = bi("Demostración de movimiento (simulada)", "Simulated vehicle movement")
             setOnClickListener { if (customerToken != null) DemoDrive.show(this@MainActivity) }
         })

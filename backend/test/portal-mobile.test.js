@@ -17,7 +17,7 @@ function setup({challenge=false}={}){
  const now=new Date().toISOString();
  const token='a'.repeat(64);
  const position={vehicleId:1,latitude:10.1,longitude:-20.2,speedKmh:50,recordedAt:now};
- const data=url=>url.endsWith('/login')?{token}:url.endsWith('/vehicles')?{vehicles:[{id:1,name:'Fixture'}]}:url.endsWith('/positions')?{positions:[position]}:url.includes('/history?')?{positions:[position]}:{};
+ const data=url=>url.endsWith('/login')?{token}:url.endsWith('/vehicles')?{vehicles:[{id:1,name:'Fixture'}]}:url.endsWith('/positions')?{positions:[position]}:url.includes('/history?')?{positions:[position]}:url.endsWith('/operations/overview')?{counts:{moving:1,stopped:0,unknown_motion:0,stale:0,never:0},vehicles:[{vehicleId:1,name:'Fixture',positionState:'moving',gpsState:'recent_fix',activeDevices:1,registeredDevices:1,lastFixAt:now,lastReportAt:now}]}:url.includes('/operations/driving?')?{speedSamples:5,overLimitSamples:1,withinLimitPercent:80,maximumReportedKmh:120,closeSpeedIntervals:0}:url.endsWith('/alert-rules')?{routeCorridors:true,rules:[]}:{};
  vm.runInContext(js,vm.createContext({document,window,navigator:nav,fetch:async(url,opt)=>{requests.push({url,opt});if(challenge&&url.endsWith('/login')&&!JSON.parse(opt.body).secondFactor)return {ok:false,status:428};return url.endsWith('/logout')?{ok:true,status:204}:{ok:true,status:200,json:async()=>data(url)};},Date,URLSearchParams,Intl}));
  return {el,events,docEvents,document,nav,requests,tick:()=>tick(),consent:v=>consent=v,async login(){el('email').value='fixture@example.test';el('password').value='test-only';await el('loginForm').events.submit({preventDefault(){}});}};
 }
@@ -57,4 +57,19 @@ test('portal reveals factor only after server challenge and never stores the cod
  assert.equal(JSON.parse(x.requests.findLast(r=>r.url.endsWith('/login')).opt.body).secondFactor,'123456');
  assert.equal(x.el('secondFactor').value,'');assert.equal(x.el('secondFactorWrap').hidden,true);
  assert.equal(x.el('dashboard').hidden,false);
+});
+
+test('control center, diagnostics and sample metrics are private; route creation uses selected vehicle',async()=>{
+ const x=setup();await x.login();
+ assert.match(x.el('controlCounts').textContent,/1 en movimiento/);
+ assert.match(x.el('gpsDiagnosis').textContent,/Posición GPS reciente/);
+ assert.match(x.el('driveSummary').textContent,/80% dentro del umbral/);
+ x.el('routeName').value='Fixture route';x.el('routeWidth').value='300';x.el('routePoints').value='0,0\n0,0.01';
+ x.el('routeForm').events.submit({preventDefault(){}});
+ await new Promise(resolve=>setTimeout(resolve,0));
+ const req=x.requests.find(r=>r.url.endsWith('/alert-rules')&&r.opt.method==='POST');
+ assert.equal(JSON.parse(req.opt.body).vehicleId,1);assert.equal(JSON.parse(req.opt.body).routePoints.length,2);
+ assert.match(req.opt.headers.Authorization,/^Bearer /);
+ x.el('routePoints').value='1,2';x.events.offline();
+ assert.equal(x.el('controlCounts').textContent,'');assert.equal(x.el('driveSummary').textContent,'');assert.equal(x.el('routePoints').value,'');
 });

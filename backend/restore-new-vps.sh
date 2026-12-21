@@ -74,7 +74,7 @@ rollback(){
   exit "$rc"
 }
 trap rollback EXIT
-install -m 644 "$src/package.json" "$src/package-lock.json" "$src/"customer-server.cjs "$src/"customer-routes.cjs "$src/"alert-routes.cjs "$src/"vehicle-service-routes.cjs "$src/"commercial-routes.cjs "$src/"share-routes.cjs "$src/"recovery-routes.cjs "$src/"push-routes.cjs "$src/"fleet-access-routes.cjs "$src/"billing-routes.cjs "$src/"mfa-routes.cjs "$stage/"
+install -m 644 "$src/package.json" "$src/package-lock.json" "$src/"customer-server.cjs "$src/"customer-routes.cjs "$src/"alert-routes.cjs "$src/"operations-routes.cjs "$src/"vehicle-service-routes.cjs "$src/"commercial-routes.cjs "$src/"share-routes.cjs "$src/"recovery-routes.cjs "$src/"push-routes.cjs "$src/"fleet-access-routes.cjs "$src/"billing-routes.cjs "$src/"mfa-routes.cjs "$stage/"
 install -m 644 "$src/customer-portal.html" "$src/customer-portal.js" "$src/customer-portal.webmanifest" "$src/customer-portal-icon.png" "$stage/"
 install -m 644 "$src/lib/alert-engine.cjs" "$src/lib/trip-stats.cjs" "$src/lib/mfa.cjs" "$stage/lib/"
 (cd "$stage"; npm ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error; find . -path './node_modules' -prune -o -name '*.cjs' -type f -print0 | xargs -0 -n1 node --check)
@@ -106,7 +106,7 @@ GRANT INSERT,DELETE ON public.customer_vehicle_access TO gps_customer;
 GRANT UPDATE(display_name,map_icon) ON public.customer_vehicle_access TO gps_customer;
 GRANT SELECT,INSERT,DELETE ON public.vehicle_location_shares TO gps_customer;
 GRANT USAGE,SELECT ON SEQUENCE public.vehicle_location_shares_id_seq TO gps_customer;
-GRANT SELECT(id,vehicle_id,imei,active) ON public.devices TO gps_customer;
+GRANT SELECT(id,vehicle_id,imei,active,last_fresh_fix_at,last_fresh_report_at,last_fresh_vehicle_id) ON public.devices TO gps_customer;
 GRANT INSERT(vehicle_id,imei,active) ON public.devices TO gps_customer;
 GRANT UPDATE(active,last_fresh_fix_at,last_fresh_report_at,last_fresh_vehicle_id) ON public.devices TO gps_customer;
 GRANT SELECT,INSERT,DELETE ON public.customer_fleets,public.fleet_vehicles TO gps_customer;

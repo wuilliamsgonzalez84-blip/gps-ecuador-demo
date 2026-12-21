@@ -61,6 +61,9 @@ class CustomerApi(private val baseUrl: String) {
         require(shareToken.matches(Regex("[a-f0-9]{64}")))
         return baseUrl.trimEnd('/')+"/api/customer/share#"+shareToken
     }
+    fun operationsOverview(token: String): JSONObject = request("/api/customer/operations/overview", token=token)
+    fun drivingEvaluation(token: String, vehicleId: Long, days: Int, limit: Int): JSONObject =
+        request("/api/customer/operations/driving?vehicleId=$vehicleId&days=$days&limit=$limit", token=token)
     fun positions(token: String): JSONObject = request("/api/customer/positions", token = token)
     fun sendPhonePosition(token: String, vehicleId: Int, latitude: Double, longitude: Double, recordedAt: String): JSONObject =
         request("/api/customer/phone-position", "POST", JSONObject().put("vehicleId", vehicleId).put("latitude", latitude).put("longitude", longitude).put("recordedAt", recordedAt), token)

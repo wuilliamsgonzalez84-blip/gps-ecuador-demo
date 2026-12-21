@@ -2,6 +2,7 @@
 const express=require('express');
 const crypto=require('node:crypto');
 const path=require('node:path');
+const {mountOperationsRoutes}=require('./operations-routes.cjs');
 const {mountAlertRoutes}=require('./alert-routes.cjs');
 const {mountVehicleServiceRoutes}=require('./vehicle-service-routes.cjs');
 const {mountSetupRoute,mountCommercialRoutes}=require('./commercial-routes.cjs');
@@ -56,6 +57,7 @@ function createCustomerRoutes(db,options={}){
   mountFleetAccessRoutes(router,db);
   mountBillingPrivate(router,db,billing);
   mountAlertRoutes(router,db);
+  mountOperationsRoutes(router,db);
   mountVehicleServiceRoutes(router,db);
   mountCommercialRoutes(router,db);
   router.get('/me',(req,res)=>res.json({role:req.customerRole}));

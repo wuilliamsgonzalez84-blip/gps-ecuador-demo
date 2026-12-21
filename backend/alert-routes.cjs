@@ -1,7 +1,7 @@
 'use strict';
 const express=require('express');
-const {validateSchedule}=require('./lib/alert-engine.cjs');
-const fields='id,vehicle_id,name,kind,enabled,latitude,longitude,radius_meters,limit_kmh,silence_minutes,voltage_limit_mv,schedule';
+const {validateSchedule,validateRoute}=require('./lib/alert-engine.cjs');
+const fields='id,vehicle_id,name,kind,enabled,latitude,longitude,radius_meters,limit_kmh,silence_minutes,voltage_limit_mv,schedule,route_points,route_width_meters';
 const id=x=>typeof x==='number'&&Number.isSafeInteger(x)&&x>0;
 const param=x=>typeof x==='string'&&/^\d{1,15}$/.test(x)&&id(Number(x))?Number(x):null;
 const finite=(x,min,max)=>typeof x==='number'&&Number.isFinite(x)&&x>=min&&x<=max;
@@ -14,6 +14,12 @@ function validateRule(body){
   b.schedule=body.schedule===null?null:validateSchedule(body.schedule);
   if(body.schedule!==null&&!b.schedule)return null;
  }
+ if(body.kind==='route'){
+  if([body.latitude,body.longitude,body.radiusMeters,body.limitKmh,body.silenceMinutes,body.voltageLimitMv].some(v=>v!=null))return null;
+  const route=validateRoute(body.routePoints,body.routeWidthMeters);if(!route)return null;
+  return {...b,routePoints:route.points,routeWidthMeters:route.widthMeters};
+ }
+ if(body.routePoints!=null||body.routeWidthMeters!=null)return null;
  const voltageRule=['external_power','internal_battery'].includes(body.kind);
  if(!voltageRule&&body.voltageLimitMv!=null)return null;
  if(body.kind==='geofence'&&finite(body.latitude,-90,90)&&finite(body.longitude,-180,180)&&Number.isInteger(body.radiusMeters)&&finite(body.radiusMeters,100,50000)){
@@ -32,7 +38,7 @@ function validateRule(body){
 }
 const values=b=>[b.vehicleId,b.name,b.kind,b.enabled,b.latitude,b.longitude,b.radiusMeters,b.limitKmh,b.silenceMinutes,b.voltageLimitMv];
 const view=r=>({id:Number(r.id),vehicleId:Number(r.vehicle_id),name:r.name,kind:r.kind,enabled:r.enabled,
- latitude:r.latitude,longitude:r.longitude,radiusMeters:r.radius_meters,limitKmh:r.limit_kmh,silenceMinutes:r.silence_minutes,voltageLimitMv:r.voltage_limit_mv,schedule:r.schedule??null});
+ latitude:r.latitude,longitude:r.longitude,radiusMeters:r.radius_meters,limitKmh:r.limit_kmh,silenceMinutes:r.silence_minutes,voltageLimitMv:r.voltage_limit_mv,schedule:r.schedule??null,routePoints:r.route_points??null,routeWidthMeters:r.route_width_meters??null});
 function mountAlertRoutes(router,db){
  const safe=handler=>async(req,res)=>{
   try{await handler(req,res)}catch(e){
@@ -43,9 +49,9 @@ function mountAlertRoutes(router,db){
  };
  router.get('/alert-rules',safe(async(req,res)=>{
   const r=await db.query('SELECT '+fields+' FROM public.vehicle_alert_rules WHERE customer_id=$1 ORDER BY id LIMIT 500',[req.customerId]);
-  res.json({rules:r.rows.map(view),scheduledGeofences:true});
+  res.json({rules:r.rows.map(view),scheduledGeofences:true,routeCorridors:true});
  }));
- router.post('/alert-rules',express.json({limit:'2kb'}),safe(async(req,res)=>{
+ router.post('/alert-rules',express.json({limit:'16kb'}),safe(async(req,res)=>{
   const b=validateRule(req.body);if(!b)return res.status(400).json({error:'Invalid rule'});
   // Serialize the per-vehicle rule cap among API requests. The FK additionally rejects revoked access.
   const c=await db.connect();
@@ -56,16 +62,16 @@ function mountAlertRoutes(router,db){
    if(!access.rowCount){await c.query('ROLLBACK');return res.status(403).json({error:'Vehicle not permitted'});}
    const count=await c.query('SELECT count(*)::int AS total FROM public.vehicle_alert_rules WHERE customer_id=$1 AND vehicle_id=$2',[req.customerId,b.vehicleId]);
    if(count.rows[0].total>=20){await c.query('ROLLBACK');return res.status(409).json({error:'Rule limit reached'});}
-   const r=await c.query('INSERT INTO public.vehicle_alert_rules(customer_id,vehicle_id,name,kind,enabled,latitude,longitude,radius_meters,limit_kmh,silence_minutes,voltage_limit_mv,schedule) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb) RETURNING '+fields,[req.customerId,...values(b),b.schedule==null?null:JSON.stringify(b.schedule)]);
+   const r=await c.query('INSERT INTO public.vehicle_alert_rules(customer_id,vehicle_id,name,kind,enabled,latitude,longitude,radius_meters,limit_kmh,silence_minutes,voltage_limit_mv,schedule,route_points,route_width_meters) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13::jsonb,$14) RETURNING '+fields,[req.customerId,...values(b),b.schedule==null?null:JSON.stringify(b.schedule),b.routePoints==null?null:JSON.stringify(b.routePoints),b.routeWidthMeters??null]);
    await c.query('COMMIT');res.status(201).json(view(r.rows[0]));
   }catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}
  }));
- router.put('/alert-rules/:id',express.json({limit:'2kb'}),safe(async(req,res)=>{
+ router.put('/alert-rules/:id',express.json({limit:'16kb'}),safe(async(req,res)=>{
   const ruleId=param(req.params.id),b=validateRule(req.body);
   if(!ruleId||!b)return res.status(400).json({error:'Invalid rule'});
   // Vehicle ownership is immutable; on a configuration change start a fresh baseline.
-  const r=await db.query('UPDATE public.vehicle_alert_rules SET name=$4,enabled=$5,latitude=$6,longitude=$7,radius_meters=$8,limit_kmh=$9,silence_minutes=$10,voltage_limit_mv=$11,schedule=CASE WHEN $13::boolean THEN $14::jsonb ELSE schedule END,state=NULL,configured_at=now() WHERE id=$1 AND customer_id=$2 AND vehicle_id=$3 AND kind=$12 RETURNING '+fields,
-   [ruleId,req.customerId,b.vehicleId,b.name,b.enabled,b.latitude,b.longitude,b.radiusMeters,b.limitKmh,b.silenceMinutes,b.voltageLimitMv,b.kind,Object.prototype.hasOwnProperty.call(b,'schedule'),b.schedule==null?null:JSON.stringify(b.schedule)]);
+  const r=await db.query('UPDATE public.vehicle_alert_rules SET name=$4,enabled=$5,latitude=$6,longitude=$7,radius_meters=$8,limit_kmh=$9,silence_minutes=$10,voltage_limit_mv=$11,schedule=CASE WHEN $13::boolean THEN $14::jsonb ELSE schedule END,route_points=$15::jsonb,route_width_meters=$16,state=NULL,configured_at=now() WHERE id=$1 AND customer_id=$2 AND vehicle_id=$3 AND kind=$12 RETURNING '+fields,
+   [ruleId,req.customerId,b.vehicleId,b.name,b.enabled,b.latitude,b.longitude,b.radiusMeters,b.limitKmh,b.silenceMinutes,b.voltageLimitMv,b.kind,Object.prototype.hasOwnProperty.call(b,'schedule'),b.schedule==null?null:JSON.stringify(b.schedule),b.routePoints==null?null:JSON.stringify(b.routePoints),b.routeWidthMeters??null]);
   if(!r.rowCount)return res.status(404).json({error:'Rule not found'});
   res.json(view(r.rows[0]));
  }));
