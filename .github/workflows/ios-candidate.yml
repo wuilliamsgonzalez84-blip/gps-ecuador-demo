@@ -1,0 +1,29 @@
+name: GPS Ecuador - candidato nativo iOS
+on:
+  workflow_dispatch:
+  push:
+    paths: ['ios/**', '.github/workflows/ios-candidate.yml']
+permissions:
+  contents: read
+jobs:
+  build-ios:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare Xcode project
+        working-directory: ios
+        run: |
+          xcodebuild -version
+          if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
+          xcodegen generate
+      - name: Build for iOS simulator without signing
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project GPSEcuador.xcodeproj -scheme GPSEcuador -destination 'generic/platform=iOS Simulator' -configuration Debug -derivedDataPath "$RUNNER_TEMP/gps-ios" CODE_SIGNING_ALLOWED=NO build
+          test -d "$RUNNER_TEMP/gps-ios/Build/Products/Debug-iphonesimulator/GPS Ecuador.app"
+      - name: Record candidate
+        run: echo 'Simulator build only. No App Store submission, device signature, or physical device test.'

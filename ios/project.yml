@@ -1,0 +1,28 @@
+name: GPSEcuador
+options:
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  GPSEcuador:
+    type: application
+    platform: iOS
+    sources: [GPSEcuador]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ec.gpsecuador.mobile
+        PRODUCT_NAME: GPS Ecuador
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: GPS Ecuador
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+schemes:
+  GPSEcuador:
+    build:
+      targets:
+        GPSEcuador: all
