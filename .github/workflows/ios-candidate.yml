@@ -18,13 +18,7 @@ jobs:
         run: |
           xcodebuild -version
           if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
-          # Generate the simulator icon from the existing original brand asset.
-          mkdir -p GPSEcuador/Assets.xcassets/AppIcon.appiconset
-          sips -z 1024 1024 GPSEcuador/Assets.xcassets/Logo.imageset/logo.png --out GPSEcuador/Assets.xcassets/AppIcon.appiconset/brand-icon.png >/dev/null
-          cat > GPSEcuador/Assets.xcassets/AppIcon.appiconset/Contents.json <<'JSON'
-          {"images":[{"filename":"brand-icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}
-          JSON
-          xcodegen generate
+          bash prepare-project.sh
       - name: Build for iOS simulator without signing
         working-directory: ios
         run: |
