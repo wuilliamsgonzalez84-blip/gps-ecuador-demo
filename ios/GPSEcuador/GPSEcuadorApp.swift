@@ -33,7 +33,9 @@ struct GPSEcuadorApp: App {
 
 private struct LoginView: View {
     @ObservedObject var store: GPSStore
-    @State private var email = "", password = "", factor = ""
+    @State private var email = ""
+    @State private var password = ""
+    @State private var factor = ""
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
@@ -96,7 +98,9 @@ private struct Dashboard: View {
 private struct LiveView: View {
     @ObservedObject var store: GPSStore
     @State private var selection: Int?
-    @State private var mapAllowed = false, mapConsent = false, satellite = false
+    @State private var mapAllowed = false
+    @State private var mapConsent = false
+    @State private var satellite = false
     private var point: GPSPoint? { store.positions.first(where: {$0.vehicleId == selection}) }
     var body: some View {
         ScrollView {
