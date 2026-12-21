@@ -36,6 +36,7 @@ jobs:
           node tests/teltonika-codec-test.cjs
           node --test test/mfa.test.cjs test/alert-engine.test.cjs test/alert-store.test.cjs test/signal-monitor.test.cjs test/vehicle-service.test.cjs test/recovery.test.cjs test/billing.test.cjs test/share-language.test.cjs
           node --check teltonika-receiver.cjs
+          node --test tests/receiver-protocol.test.cjs tests/teltonika-tls-bridge-test.cjs
   alerts-postgres:
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -71,6 +72,7 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node tests/alerts-postgres.cjs
       - run: node tests/mfa-postgres.cjs
+      - run: node tests/receiver-postgres.cjs
       - name: Verify disposable database backup and restore
         env:
           GPS_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}

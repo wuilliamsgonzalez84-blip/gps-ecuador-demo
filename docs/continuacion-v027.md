@@ -15,3 +15,9 @@ Base de trabajo: rama mejoras/mapa-demo-v026, commit 67ccf165838614818a8950ca0e5
 - Hardware FMC920/Hologram, CA y TLS preparados según docs/instalacion-fmc920-preflight.md; conexión física, registro de IMEI privado, configuración y lectura real siguen pendientes. No abrir 5028 sin transporte seguro.
 - 2FA real: implementado candidato con TOTP, códigos de recuperación y revocación, Android y login web. Sigue deshabilitado; ver docs/verificacion-dos-pasos.md y esperar pruebas de CI, revisión de seguridad, notificación de cambios y validación física. La verificación biométrica local no equivale a MFA.
 - No desplegar cambios ni publicar producción hasta pasar aceptación y copia de seguridad.
+
+## Refuerzo del receptor TCP — 21 dic 2026
+- Se rechazan bytes no ASCII en el IMEI antes de consultar la BD; una sesión rechazada no puede reintentar otra identificación en la misma conexión.
+- Se bloquea la fila de dispositivo con FOR NO KEY UPDATE durante el almacenamiento de cada paquete para coordinar cambios administrativos de estado y reportes concurrentes; no se amplían los privilegios de producción.
+- Pruebas locales en sockets reales de loopback con almacenamiento simulado: 9 casos del receptor, además del ensayo TLS y Codec 8/8E. Incluyen fragmentación, paquetes consecutivos, replay, IMEI incorrecto, CRC, tamaño, confirmación tras COMMIT, rollback/reintento, suspensión y falta de fix.
+- CI añade prueba de PostgreSQL desechable con el rol restringido, dos conexiones concurrentes y suspensión administrativa. El ensayo del FMC920 con Hologram, la revisión de CI y el despliegue siguen siendo requisitos independientes. Sin cambios al VPS, al firewall, a clientes ni a Google Play.

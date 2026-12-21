@@ -1,29 +1,20 @@
 'use strict';
 const net=require('node:net');
-const {Pool}=require('pg');
 const {decode,MAX_FIELD}=require('./teltonika-codec.cjs');
 const {evaluateVehicleAlerts}=require('./lib/alert-store.cjs');
 const {recordFreshGps,scanSignalAlerts}=require('./lib/signal-monitor.cjs');
-const db=new Pool({host:'/var/run/postgresql',database:'gps_ecuador',user:'gps_receiver',max:4,connectionTimeoutMillis:5000,statement_timeout:5000});
-db.on('error',()=>console.error('Receiver database connection error'));
+// Dependency injection permits TCP protocol regression tests without the VPS or real IMEIs.
+function createReceiver({db,logger=console}){
 let active=0;
-let scanning=false;
-const monitor=setInterval(async()=>{
- if(scanning)return;
- scanning=true;
- try{await scanSignalAlerts(db);}catch{console.error('GPS report silence monitor failed');}
- finally{scanning=false;}
-},30000);
-monitor.unref();
 const server=net.createServer(socket=>{
   if(active>=64){socket.destroy();return;}
   active++;
   socket.setTimeout(90000,()=>socket.destroy());
   socket.on('error',()=>{});
   socket.on('close',()=>active--);
-  let buffer=Buffer.alloc(0),deviceId=null,processing=false;
+  let buffer=Buffer.alloc(0),deviceId=null,processing=false,rejected=false;
   async function consume(){
-    if(processing)return;processing=true;socket.pause();
+    if(processing||rejected)return;processing=true;socket.pause();
     try{
       while(!socket.destroyed){
         if(deviceId===null){
@@ -31,10 +22,12 @@ const server=net.createServer(socket=>{
           const size=buffer.readUInt16BE(0);
           if(size!==15)throw Error('IMEI length');
           if(buffer.length<17)break;
-          const imei=buffer.subarray(2,17).toString('ascii');buffer=buffer.subarray(17);
+          // 'ascii' masks the high bit on Node.js decoding. latin1 preserves invalid bytes
+          // so the exact ASCII digit allowlist cannot accept an aliased IMEI.
+          const imei=buffer.subarray(2,17).toString('latin1');buffer=buffer.subarray(17);
           if(!/^\d{15}$/.test(imei))throw Error('Invalid IMEI');
           const d=await db.query('SELECT id FROM devices WHERE imei=$1 AND active=true',[imei]);
-          if(!d.rowCount){socket.end(Buffer.from([0]));return;}
+          if(!d.rowCount){rejected=true;socket.end(Buffer.from([0]),()=>socket.destroy());return;}
           deviceId=d.rows[0].id;socket.write(Buffer.from([1]));
         }
         if(buffer.length<8)break;
@@ -46,7 +39,9 @@ const server=net.createServer(socket=>{
         const c=await db.connect();
         try{
           await c.query('BEGIN');
-          const d=await c.query('SELECT vehicle_id FROM devices WHERE id=$1 AND active=true',[deviceId]);
+          // Serialize each device's packet with suspension/reassignment and signal updates.
+          // NO KEY UPDATE is compatible with FK key-share checks on this device.
+          const d=await c.query('SELECT vehicle_id FROM devices WHERE id=$1 AND active=true FOR NO KEY UPDATE',[deviceId]);
           if(!d.rowCount)throw Error('Device disabled');
           for(const record of records){
             if(!record.valid)continue;
@@ -58,16 +53,33 @@ const server=net.createServer(socket=>{
           }
           await c.query('COMMIT');
         }catch(err){await c.query('ROLLBACK').catch(()=>{});throw err;}finally{c.release();}
-        const ack=Buffer.alloc(4);ack.writeUInt32BE(records.length);socket.write(ack);
+        const ack=Buffer.alloc(4);ack.writeUInt32BE(records.length);if(!socket.destroyed)socket.write(ack);
       }
-    }catch{console.warn('Receiver rejected a connection or packet; no location data logged');socket.destroy();}
-    finally{processing=false;if(!socket.destroyed)socket.resume();}
+    }catch{logger.warn('Receiver rejected a connection or packet; no location data logged');socket.destroy();}
+    finally{processing=false;if(!socket.destroyed&&!rejected)socket.resume();}
   }
   socket.on('data',chunk=>{
     if(buffer.length+chunk.length>65536){socket.destroy();return;}
     buffer=Buffer.concat([buffer,chunk]);void consume();
   });
 });
-server.on('error',()=>{console.error('Receiver listen error');process.exit(1);});
-// Keep loopback-only until the real device and its secure transport are configured.
-server.listen(5028,'127.0.0.1',()=>console.log('Teltonika TCP receiver on localhost:5028'));
+return server;
+}
+if(require.main===module){
+ const {Pool}=require('pg');
+ const db=new Pool({host:'/var/run/postgresql',database:'gps_ecuador',user:'gps_receiver',max:4,connectionTimeoutMillis:5000,statement_timeout:5000});
+ db.on('error',()=>console.error('Receiver database connection error'));
+ let scanning=false;
+ const monitor=setInterval(async()=>{
+  if(scanning)return;
+  scanning=true;
+  try{await scanSignalAlerts(db);}catch{console.error('GPS report silence monitor failed');}
+  finally{scanning=false;}
+ },30000);
+ monitor.unref();
+ const server=createReceiver({db});
+ server.on('error',()=>{console.error('Receiver listen error');process.exit(1);});
+ // Keep loopback-only until the real device and its secure transport are configured.
+ server.listen(5028,'127.0.0.1',()=>console.log('Teltonika TCP receiver on localhost:5028'));
+}
+module.exports={createReceiver};
