@@ -1,0 +1,85 @@
+name: GPS Ecuador - despliegue Vultr 0.2.7
+on:
+  push:
+    branches: ['ops/v027-vultr-20261221']
+    paths: ['.github/workflows/deploy-v027-vultr.yml']
+permissions:
+  contents: read
+concurrency:
+  group: gps-vps-release
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.event.before == '5fd7ad1b76225a928fdaa84cc20da902e1c0f0e0' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ops
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 5fd7ad1b76225a928fdaa84cc20da902e1c0f0e0
+          path: ops/deployment/candidate
+          persist-credentials: false
+      - name: Verified backup, restored staging, controlled Vultr update
+        env:
+          SSH_KEY: ${{ secrets.GPS_VULTR_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          export KEY_PATH="$key"
+          python3 - <<'PY'
+          import os, re, base64
+          from pathlib import Path
+          raw = os.environ["SSH_KEY"].strip().lstrip("\ufeff")
+          raw = raw.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\r", "")
+          if not raw: raise SystemExit("Falta el secreto SSH existente")
+          if raw[:1] in ("'", '"') and raw[-1:] == raw[:1]:
+              raw = raw[1:-1].strip()
+          if "-----BEGIN " not in raw:
+              raw = base64.b64decode(re.sub(r"\s+", "", raw), validate=True).decode("ascii")
+          m = re.fullmatch(r"\s*-----BEGIN (OPENSSH PRIVATE KEY|RSA PRIVATE KEY|EC PRIVATE KEY|PRIVATE KEY)-----\s*(.*?)\s*-----END \1-----\s*", raw, re.S)
+          if not m: raise SystemExit("Formato de clave no admitido")
+          kind, body = m.groups()
+          body = re.sub(r"\s+", "", body)
+          base64.b64decode(body, validate=True)
+          Path(os.environ["KEY_PATH"]).write_text("-----BEGIN "+kind+"-----\n"+"\n".join(body[i:i+64] for i in range(0,len(body),64))+"\n-----END "+kind+"-----\n")
+          PY
+          ssh-keygen -y -P '' -f "$key" >/dev/null
+          hostfile=$(mktemp)
+          trap 'rm -f "$key" "$hostfile"' EXIT
+          ssh-keyscan -T 10 -t ed25519 64.176.222.144 2>/dev/null > "$hostfile"
+          test -s "$hostfile"
+          actual=$(ssh-keygen -lf "$hostfile" -E sha256 | awk '{print $2}')
+          test "$actual" = 'SHA256:WUWpEGhaFCAhwUPo70AUTMGx3QpcYWvWxAiuf7C+17I' || { echo 'Huella no coincide; acceso cancelado'; exit 1; }
+          ssh_opts=(-i "$key" -o UserKnownHostsFile="$hostfile" -o StrictHostKeyChecking=yes -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=12 -o ServerAliveInterval=20 -o ServerAliveCountMax=3)
+          host=root@64.176.222.144
+          cd ops/deployment
+          bash -n v027-vultr.sh
+          node --check v027-stage-smoke.cjs
+          node --test candidate/backend/test/operations.test.cjs candidate/backend/test/alert-engine.test.cjs
+          # Transfer only the pinned source and the reviewed deployment scripts.
+          tar -cf - v027-vultr.sh v027-stage-smoke.cjs \
+            candidate/backend/customer-server.cjs candidate/backend/customer-routes.cjs candidate/backend/alert-routes.cjs candidate/backend/operations-routes.cjs \
+            candidate/backend/vehicle-service-routes.cjs candidate/backend/commercial-routes.cjs candidate/backend/share-routes.cjs candidate/backend/recovery-routes.cjs \
+            candidate/backend/push-routes.cjs candidate/backend/fleet-access-routes.cjs candidate/backend/billing-routes.cjs candidate/backend/mfa-routes.cjs \
+            candidate/backend/customer-portal.html candidate/backend/customer-portal.js candidate/backend/customer-portal.webmanifest candidate/backend/customer-portal-icon.png \
+            candidate/backend/package-lock.json candidate/backend/lib/alert-engine.cjs candidate/backend/lib/trip-stats.cjs candidate/backend/lib/mfa.cjs candidate/backend/lib/alert-store.cjs candidate/backend/lib/signal-monitor.cjs \
+            candidate/backend/teltonika-codec.cjs candidate/backend/teltonika-receiver.cjs candidate/backend/sql/customer-accounts.sql candidate/backend/sql/signal-alerts.sql \
+            | ssh "${ssh_opts[@]}" "$host" 'set -eu; umask 077; tmp=$(mktemp -d); trap "rm -rf \"$tmp\"" EXIT; tar -xf - -C "$tmp"; bash "$tmp/v027-vultr.sh"'
+      - name: Verify public HTTPS and private endpoints from outside VPS
+        run: |
+          set -euo pipefail
+          base=https://api.gpsecuadorpro.com
+          curl -fsS --retry 3 --max-time 15 "$base/api/health" | python3 -c 'import sys,json;assert json.load(sys.stdin)["status"]=="ok";print("EXTERNAL_HTTPS_OK")'
+          curl -fsS --max-time 15 "$base/api/customer/portal.js" -o /tmp/v027-portal.js
+          cmp /tmp/v027-portal.js ops/deployment/candidate/backend/customer-portal.js
+          for p in vehicles positions operations/overview 'operations/driving?vehicleId=1&days=1&limit=100' alert-rules mfa; do
+            code=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/customer/$p")
+            test "$code" = 401
+          done
+          echo 'EXTERNAL_V027_PRIVACY_AND_PORTAL_OK'
