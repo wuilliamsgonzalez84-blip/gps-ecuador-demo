@@ -2,6 +2,8 @@
 (()=>{
  const base='/api/customer',el=id=>document.getElementById(id);
  let token=null,epoch=0,busy=false;
+ const online=()=>typeof navigator==='undefined'||navigator.onLine!==false;
+ const visible=()=>document.visibilityState!=='hidden';
  const stamp=x=>{const d=new Date(x);return x&&Number.isFinite(+d)?d.toLocaleString('es-EC'):'No disponible';};
  const num=(x,suffix='')=>typeof x==='number'&&Number.isFinite(x)?x.toFixed(2)+suffix:'No disponible';
  const labels={geofence_enter:'Entrada de zona',geofence_exit:'Salida de zona',speed_exceeded:'Exceso de velocidad',gps_report_missing:'Sin reportes',gps_report_restored:'Reportes recuperados',ignition_on:'Encendido',ignition_off:'Apagado',watch_movement:'Movimiento',possible_tow:'Posible remolque',external_voltage_low:'Alimentación baja',external_voltage_restored:'Alimentación recuperada',gps_battery_low:'Batería GPS baja',gps_battery_restored:'Batería GPS recuperada',due:'Vencido',soon:'Próximo',completed:'Completado',scheduled:'Programado',odometer_unknown:'Falta odómetro'};
@@ -16,8 +18,8 @@
  }
  function clearDetails(){
   for(const id of ['history','alerts','maintenance'])el(id).replaceChildren();
-  for(const id of ['positionStatus','positionDetails','summary','driver','notice'])el(id).textContent='';
-  el('distance').textContent='—';el('mapLink').hidden=true;el('mapLink').removeAttribute('href');
+  for(const id of ['positionStatus','positionDetails','summary','driver','notice','refreshTime'])el(id).textContent='';
+  el('distance').textContent='—';for(const id of ['mapLink','satelliteLink']){el(id).hidden=true;el(id).removeAttribute('href');}el('mapPrivacy').hidden=true;
  }
  async function api(path,method='GET',body,secret=token){
   const r=await fetch(base+path,{method,cache:'no-store',credentials:'omit',redirect:'error',headers:{...(secret?{Authorization:'Bearer '+secret}:{}),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
@@ -30,7 +32,8 @@
   for(const row of rows){const tr=document.createElement('tr');for(const cell of row){const td=document.createElement('td');td.textContent=String(cell??'—');tr.append(td);}node.append(tr);}
  }
  async function refresh(){
-  if(!token||busy)return;
+  if(!token||busy||!visible())return;
+  if(!online()){clearDetails();el('notice').textContent='Sin conexión. Las posiciones se actualizarán al recuperar internet.';return;}
   const run=epoch,secret=token;busy=true;el('refresh').disabled=true;clearDetails();el('notice').textContent='Consultando datos…';
   try{
    const prior=el('vehicles').value;
@@ -55,6 +58,7 @@
     el('positionDetails').textContent=stamp(pos.recordedAt)+' · '+num(pos.speedKmh,' km/h')+' · '+num(pos.latitude)+', '+num(pos.longitude);
     if(typeof pos.latitude==='number'&&typeof pos.longitude==='number'&&Math.abs(pos.latitude)<=90&&Math.abs(pos.longitude)<=180){
      el('mapLink').href='https://www.openstreetmap.org/?mlat='+encodeURIComponent(pos.latitude)+'&mlon='+encodeURIComponent(pos.longitude)+'#map=16/'+encodeURIComponent(pos.latitude)+'/'+encodeURIComponent(pos.longitude);el('mapLink').hidden=false;
+     el('satelliteLink').href='https://www.google.com/maps?ll='+encodeURIComponent(pos.latitude)+','+encodeURIComponent(pos.longitude)+'&z=17&t=k';el('satelliteLink').hidden=false;el('mapPrivacy').hidden=false;
     }
    }else el('positionStatus').textContent='Sin posición disponible';
    const summary=value(2);
@@ -66,6 +70,7 @@
    const driver=value(5)?.assignments?.find(x=>x.endedAt==null);
    el('driver').textContent=driver?driver.driverAlias+' · desde '+stamp(driver.startedAt):'Sin asignación activa disponible';
    el('notice').textContent=result.some(r=>r.status==='rejected')?'Algunas consultas no están disponibles.':'Consulta actualizada.';
+   el('refreshTime').textContent='Última consulta: '+stamp(new Date().toISOString())+' · Actualización cada 30 segundos mientras esta pantalla esté visible.';
   }catch(e){if(run===epoch){if(e.status===401)closeLocal('Tu sesión expiró.');else el('notice').textContent='No se pudieron consultar los vehículos.';}}
   finally{if(run===epoch){busy=false;el('refresh').disabled=false;}}
  }
@@ -108,5 +113,24 @@
  // Freeze selectors while loading, so a response cannot be mistaken for another vehicle.
  for(const id of ['vehicles','period'])el(id).addEventListener('change',()=>{if(busy){epoch++;busy=false;}refresh();});
  el('logout').addEventListener('click',async()=>{const secret=token;closeLocal('Sesión cerrada en este navegador.');if(secret)try{await api('/logout','POST',undefined,secret);}catch{el('loginNotice').textContent='Sesión cerrada localmente; no se pudo revocar la sesión en el servidor.';}});
- window.addEventListener('pagehide',()=>closeLocal());
+ // A hidden screen cannot present an older vehicle response as newly authorized.
+ function invalidateView(message){
+  if(!token)return;
+  epoch++;busy=false;el('refresh').disabled=false;clearDetails();
+  el('notice').textContent=message;
+ }
+ if(typeof document.addEventListener==='function')document.addEventListener('visibilitychange',()=>{
+  if(!visible())invalidateView('Pantalla en pausa.');else if(token)void refresh();
+ });
+ window.addEventListener('offline',()=>invalidateView('Sin conexión. Las posiciones se actualizarán al recuperar internet.'));
+ window.addEventListener('online',()=>{if(token&&visible())void refresh();});
+ if(typeof window.setInterval==='function')window.setInterval(()=>{if(token&&visible()&&online())void refresh();},30000);
+ for(const id of ['mapLink','satelliteLink'])el(id).addEventListener('click',event=>{
+  if(!token||!online()||!visible()||el(id).hidden||!window.confirm('¿Abrir un mapa externo y compartir la última ubicación reportada con su proveedor?'))event.preventDefault();
+ });
+ window.addEventListener('pagehide',()=>{
+  const secret=token;closeLocal();
+  // Best effort revocation; never persist the token or private responses.
+  if(secret)fetch(base+'/logout',{method:'POST',cache:'no-store',credentials:'omit',redirect:'error',keepalive:true,headers:{Authorization:'Bearer '+secret}}).catch(()=>{});
+ });
 })();

@@ -2,10 +2,12 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#102c59">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="GPS Ecuador">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="/api/customer/portal.webmanifest">
 <link rel="apple-touch-icon" href="/api/customer/portal-icon.png">
 <link rel="icon" href="/api/customer/portal-icon.png">
@@ -13,6 +15,7 @@
 <style>
 :root{color-scheme:light;--navy:#102c59;--blue:#1459d9;--yellow:#ffd543;--red:#e44752;--muted:#52647c;--bg:#f2f6fc;--line:#dce5f1}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--navy);font:15px/1.5 system-ui,sans-serif}header{background:var(--navy);color:white;border-bottom:5px solid var(--yellow);padding:16px max(20px,calc((100% - 1140px)/2));display:flex;justify-content:space-between;align-items:center;gap:12px}header strong{font-size:23px}header .identity{display:flex;align-items:center;gap:12px}header img{width:48px;height:48px;border-radius:12px}header small{display:block;color:#d4e2ff}main{max-width:1180px;margin:auto;padding:22px}h1,h2{line-height:1.2;margin:0 0 12px}h1{font-size:27px}h2{font-size:18px}p{margin:8px 0}label{display:block;font-weight:600;margin:10px 0 5px}input,select,button{font:inherit;min-height:44px;border-radius:9px;padding:9px 12px;border:1px solid #a9b9cc;background:white;color:var(--navy)}input,select{max-width:100%}button{background:var(--blue);color:white;border:0;font-weight:700;cursor:pointer}button.secondary{background:white;color:var(--navy);border:1px solid var(--line)}button:disabled{opacity:.6;cursor:wait}button:focus-visible,input:focus,select:focus,a:focus-visible{outline:3px solid #ffb900;outline-offset:2px}button:hover:not(:disabled){filter:brightness(.94)}[hidden]{display:none!important}.card{background:white;border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:0 4px 20px #1735660a;margin-bottom:16px}.login{max-width:430px;margin:32px auto}.login input,.login button{width:100%}.muted{color:var(--muted)}.error{color:#9e1725}.toolbar{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.toolbar label{margin-top:0}.toolbar select{min-width:160px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px}.metric{font-size:25px;font-weight:750}.tablewrap{overflow:auto;max-height:420px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:9px 8px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--muted);font-weight:650;position:sticky;top:0;background:white}a{color:var(--blue)}.tag{display:inline-block;background:#e6efff;padding:4px 10px;border-radius:20px;font-weight:650}.notice{border-left:4px solid var(--yellow);padding-left:12px}.private{font-size:13px;color:var(--muted)}@media(max-width:520px){main{padding:14px}.card{padding:14px}.grid{grid-template-columns:1fr}header strong{font-size:20px}header{padding:12px 14px}}
+@media(max-width:520px){header{padding-top:max(12px,env(safe-area-inset-top));padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}main{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right));padding-bottom:max(16px,env(safe-area-inset-bottom))}input,select{font-size:16px}.tablewrap{overscroll-behavior:contain}header .identity{min-width:0}}
 </style>
 <script defer src="/api/customer/portal.js"></script>
 </head>
@@ -24,6 +27,7 @@
 <p class="muted">Usa tu cuenta de GPS Ecuador. No guardamos tu contraseña ni el token en el navegador.</p>
 <form id="loginForm"><label for="email">Correo electrónico</label><input id="email" type="email" required maxlength="254" autocomplete="username"><label for="password">Contraseña</label><input id="password" type="password" required maxlength="1024" autocomplete="current-password"><p><button id="login">Iniciar sesión</button></p></form>
 <button id="openRecovery" type="button" class="secondary">¿Olvidaste tu contraseña? / Recuperar cuenta</button>
+<details class="muted"><summary>Instalar en iPhone o iPad</summary><p>Abre este portal en Safari, toca Compartir y elige Añadir a pantalla de inicio. No es una aplicación nativa; necesitas conexión para consultar vehículos.</p></details>
 <p id="loginNotice" role="status" class="error"></p>
 </section>
 <section id="recovery" class="card login" hidden>
@@ -37,9 +41,9 @@
 <section id="dashboard" hidden>
 <h1>Mis vehículos</h1>
 <div class="card toolbar"><div><label for="vehicles">Vehículo autorizado</label><select id="vehicles"></select></div><div><label for="period">Período de consulta</label><select id="period"><option value="1">24 horas</option><option value="7">7 días</option><option value="30">30 días</option></select></div><button id="refresh">Actualizar</button></div>
-<p id="notice" role="status" class="notice"></p>
+<p id="notice" role="status" class="notice"></p><p id="refreshTime" class="private"></p>
 <div class="grid">
-<section class="card"><h2>Última posición reportada</h2><p id="positionStatus" class="tag">Sin datos</p><p id="positionDetails"></p><p class="private">La última posición no confirma dónde está actualmente el vehículo.</p><a id="mapLink" target="_blank" rel="noopener noreferrer" hidden>Consultar en OpenStreetMap (sitio externo)</a></section>
+<section class="card"><h2>Última posición reportada</h2><p id="positionStatus" class="tag">Sin datos</p><p id="positionDetails"></p><p class="private">La última posición no confirma dónde está actualmente el vehículo.</p><a id="mapLink" target="_blank" rel="noopener noreferrer" hidden>Consultar en OpenStreetMap (sitio externo)</a><p><a id="satelliteLink" target="_blank" rel="noopener noreferrer" hidden>Ver zona en mapa satelital (Google Maps)</a></p><p id="mapPrivacy" class="private" hidden>Los enlaces externos comparten las coordenadas de la última posición, únicamente al abrirlos. No muestran rastreo en directo.</p></section>
 <section class="card"><h2>Actividad estimada</h2><p id="distance" class="metric">—</p><p id="summary"></p><p class="private">No sustituye el odómetro; los intervalos sin datos quedan excluidos.</p></section>
 </div>
 <section class="card"><h2>Últimas posiciones del período</h2><div class="tablewrap"><table><thead><tr><th>Fecha</th><th>Latitud</th><th>Longitud</th><th>Velocidad</th></tr></thead><tbody id="history"></tbody></table></div><p class="private">Hasta 500 posiciones. Consulta solo vehículos que tienes autorización para seguir.</p></section>

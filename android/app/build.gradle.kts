@@ -9,8 +9,8 @@ android {
         applicationId = "ec.gpsecuador.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.2.6"
+        versionCode = 11
+        versionName = "0.2.7"
         val firebaseValues = mapOf("google_app_id" to "GPS_FIREBASE_APP_ID", "gcm_defaultSenderId" to "GPS_FIREBASE_SENDER_ID", "google_api_key" to "GPS_FIREBASE_API_KEY", "project_id" to "GPS_FIREBASE_PROJECT_ID")
         if (firebaseValues.values.all { !System.getenv(it).isNullOrBlank() }) {
             firebaseValues.forEach { (resource, variable) -> resValue("string", resource, System.getenv(variable)) }
@@ -35,7 +35,6 @@ android {
         }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-    kotlinOptions { jvmTarget = "17" }
 }
 
 
@@ -44,3 +43,6 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
     implementation("com.google.firebase:firebase-messaging")
 }
+
+// Kotlin 2.3: keep bytecode aligned with Java 17.
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
