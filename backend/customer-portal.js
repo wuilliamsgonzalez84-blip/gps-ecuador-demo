@@ -14,7 +14,7 @@
   el('recovery').hidden=true;el('openRecovery').disabled=false;
  }
  function closeLocal(message=''){
-  token=null;epoch++;busy=false;clearRecovery();el('auth').hidden=false;el('dashboard').hidden=true;el('logout').hidden=true;el('login').disabled=false;el('refresh').disabled=false;el('password').value='';el('email').value='';el('loginNotice').textContent=message;el('vehicles').replaceChildren();clearDetails();
+  token=null;epoch++;busy=false;clearRecovery();el('auth').hidden=false;el('dashboard').hidden=true;el('logout').hidden=true;el('login').disabled=false;el('refresh').disabled=false;el('password').value='';el('secondFactor').value='';el('secondFactorWrap').hidden=true;el('email').value='';el('loginNotice').textContent=message;el('vehicles').replaceChildren();clearDetails();
  }
  function clearDetails(){
   for(const id of ['history','alerts','maintenance'])el(id).replaceChildren();
@@ -76,14 +76,14 @@
  }
  el('loginForm').addEventListener('submit',async e=>{
   e.preventDefault();if(busy)return;busy=true;const run=++epoch;el('login').disabled=true;el('openRecovery').disabled=true;el('loginNotice').textContent='Verificando…';
-  const body={email:el('email').value.trim(),password:el('password').value};el('password').value='';
-  try{const result=await api('/login','POST',body,null);if(run!==epoch){if(/^[a-f0-9]{64}$/.test(result.token))api('/logout','POST',undefined,result.token).catch(()=>{});return;}if(!/^[a-f0-9]{64}$/.test(result.token))throw Error('Invalid token');token=result.token;el('auth').hidden=true;el('dashboard').hidden=false;el('logout').hidden=false;el('email').value='';busy=false;await refresh();}
-  catch(e){if(run===epoch){el('loginNotice').textContent=e.status===429?'Demasiados intentos; espera unos minutos.':'No se pudo iniciar sesión. Comprueba tus datos.';}}
+  const body={email:el('email').value.trim(),password:el('password').value};const factor=el('secondFactor').value.trim();if(factor)body.secondFactor=factor;el('password').value='';el('secondFactor').value='';
+  try{const result=await api('/login','POST',body,null);if(run!==epoch){if(/^[a-f0-9]{64}$/.test(result.token))api('/logout','POST',undefined,result.token).catch(()=>{});return;}if(!/^[a-f0-9]{64}$/.test(result.token))throw Error('Invalid token');token=result.token;el('auth').hidden=true;el('dashboard').hidden=false;el('logout').hidden=false;el('email').value='';el('secondFactor').value='';el('secondFactorWrap').hidden=true;busy=false;await refresh();}
+  catch(e){if(run===epoch){if(e.status===428){el('secondFactorWrap').hidden=false;el('loginNotice').textContent='Escribe de nuevo la contraseña y el código de verificación o recuperación.';}else el('loginNotice').textContent=e.status===429?'Demasiados intentos; espera unos minutos.':'No se pudo iniciar sesión. Comprueba tus datos.';}}
   finally{if(run===epoch){busy=false;el('login').disabled=false;el('openRecovery').disabled=false;}}
  });
  el('openRecovery').addEventListener('click',()=>{
   if(token||busy)return;
-  const email=el('email').value.trim();epoch++;clearRecovery();el('password').value='';el('loginNotice').textContent='';el('auth').hidden=true;el('recovery').hidden=false;el('recoveryEmail').value=email;
+  const email=el('email').value.trim();epoch++;clearRecovery();el('password').value='';el('secondFactor').value='';el('secondFactorWrap').hidden=true;el('loginNotice').textContent='';el('auth').hidden=true;el('recovery').hidden=false;el('recoveryEmail').value=email;
  });
  el('backLogin').addEventListener('click',()=>closeLocal());
  function beginRecovery(){

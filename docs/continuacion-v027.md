@@ -13,5 +13,5 @@ Base de trabajo: rama mejoras/mapa-demo-v026, commit 67ccf165838614818a8950ca0e5
 - Gestión comercial y facturación sandbox ya implementadas. Validar operaciones de administración sobre cuentas ficticias y Stripe test; no autorizar cobros reales.
 - La versión web es alternativa para iPhone; una app nativa requiere desarrollo y compilación con Xcode/Apple Developer. No afirmar publicación iOS.
 - Hardware FMC920/Hologram, CA y TLS preparados según docs/instalacion-fmc920-preflight.md; conexión física, registro de IMEI privado, configuración y lectura real siguen pendientes. No abrir 5028 sin transporte seguro.
-- 2FA real: verificación independiente en servidor, enrolamiento/revocación, recuperación de factores y pruebas antes de activar. La verificación biométrica local en 0.2.5 no equivale a MFA.
+- 2FA real: implementado candidato con TOTP, códigos de recuperación y revocación, Android y login web. Sigue deshabilitado; ver docs/verificacion-dos-pasos.md y esperar pruebas de CI, revisión de seguridad, notificación de cambios y validación física. La verificación biométrica local no equivale a MFA.
 - No desplegar cambios ni publicar producción hasta pasar aceptación y copia de seguridad.

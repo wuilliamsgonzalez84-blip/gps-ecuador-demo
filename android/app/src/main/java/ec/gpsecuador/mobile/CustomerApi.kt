@@ -7,6 +7,7 @@ import java.net.URLEncoder
 
 /** Requests customer-scoped data only. No embedded owner token or cleartext HTTP. */
 class CustomerApi(private val baseUrl: String) {
+    class SecondFactorRequired : IllegalStateException("Second factor required")
     init {
         val uri = java.net.URI(baseUrl)
         require(uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null && uri.query == null && uri.fragment == null) {
@@ -28,13 +29,24 @@ class CustomerApi(private val baseUrl: String) {
                 connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             }
             val status = connection.responseCode
+            if (status == 428 && path == "/api/customer/login") throw SecondFactorRequired()
             if (status !in 200..299) throw IllegalStateException("Servidor HTTP $status")
             if (status == 204) return JSONObject()
             return JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
         } finally { connection.disconnect() }
     }
-    fun login(email: String, password: String): String =
-        request("/api/customer/login", "POST", JSONObject().put("email", email).put("password", password)).getString("token")
+    fun login(email: String, password: String, secondFactor: String = ""): String {
+        val body = JSONObject().put("email", email).put("password", password)
+        if (secondFactor.isNotBlank()) body.put("secondFactor", secondFactor)
+        return request("/api/customer/login", "POST", body).getString("token")
+    }
+    fun secondFactorStatus(token: String): JSONObject = request("/api/customer/mfa", token = token)
+    fun beginSecondFactor(token: String, password: String): JSONObject =
+        request("/api/customer/mfa/begin", "POST", JSONObject().put("password", password).put("consent", true), token)
+    fun confirmSecondFactor(token: String, password: String, code: String): JSONObject =
+        request("/api/customer/mfa/confirm", "POST", JSONObject().put("password", password).put("code", code).put("consent", true), token)
+    fun disableSecondFactor(token: String, password: String, code: String): JSONObject =
+        request("/api/customer/mfa/disable", "POST", JSONObject().put("password", password).put("code", code).put("consent", true), token)
     fun role(token: String): String = request("/api/customer/me", token = token).getString("role")
     fun adminSummary(token: String): JSONObject = request("/api/customer/admin/summary", token = token)
     fun adminAccounts(token: String): JSONObject = request("/api/customer/admin/accounts", token = token)

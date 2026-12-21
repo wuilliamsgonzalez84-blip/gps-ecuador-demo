@@ -11,7 +11,7 @@ test('device verification is opt-in, uses native secure authenticators and never
   assert.match(bio,/onAuthenticationSucceeded[\s\S]*finish\(true\)/);
   assert.match(bio,/onAuthenticationError[\s\S]*finish\(false\)/);
   assert.match(main,/if \(DeviceVerification.enabled\(this@MainActivity\)\)[\s\S]*if \(success\) connect\(\)/);
-  assert.match(main,/api.login\(mail, secret\)/);
+  assert.match(main,/api.login\(mail, secret, secondFactor\)/);
   assert.match(main,/devicePrompt\?\.cancel\(\)/);
 });
 test('map handoff uses one-time memory, not task intent credentials or positions',()=>{

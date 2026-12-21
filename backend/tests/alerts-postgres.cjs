@@ -26,6 +26,7 @@ async function main(){
    GRANT SELECT ON customer_sessions,customer_accounts,customer_vehicle_access,positions,vehicles TO gps_customer;
    GRANT INSERT(email,password_hash) ON customer_accounts TO gps_customer;
    GRANT UPDATE(active,password_hash) ON customer_accounts TO gps_customer;
+   GRANT SELECT,INSERT,UPDATE,DELETE ON customer_mfa TO gps_customer;
    GRANT INSERT ON customer_sessions TO gps_customer;
    GRANT UPDATE(revoked_at) ON customer_sessions TO gps_customer;
    GRANT SELECT,INSERT,UPDATE ON customer_setup_tokens TO gps_customer;

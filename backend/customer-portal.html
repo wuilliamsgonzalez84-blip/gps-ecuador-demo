@@ -25,7 +25,7 @@
 <section id="auth" class="card login">
 <h1>Accede a tus vehículos</h1>
 <p class="muted">Usa tu cuenta de GPS Ecuador. No guardamos tu contraseña ni el token en el navegador.</p>
-<form id="loginForm"><label for="email">Correo electrónico</label><input id="email" type="email" required maxlength="254" autocomplete="username"><label for="password">Contraseña</label><input id="password" type="password" required maxlength="1024" autocomplete="current-password"><p><button id="login">Iniciar sesión</button></p></form>
+<form id="loginForm"><label for="email">Correo electrónico</label><input id="email" type="email" required maxlength="254" autocomplete="username"><label for="password">Contraseña</label><input id="password" type="password" required maxlength="1024" autocomplete="current-password"><div id="secondFactorWrap" hidden><label for="secondFactor">Código de verificación o recuperación</label><input id="secondFactor" type="password" maxlength="40" autocomplete="one-time-code" spellcheck="false"></div><p><button id="login">Iniciar sesión</button></p></form>
 <button id="openRecovery" type="button" class="secondary">¿Olvidaste tu contraseña? / Recuperar cuenta</button>
 <details class="muted"><summary>Instalar en iPhone o iPad</summary><p>Abre este portal en Safari, toca Compartir y elige Añadir a pantalla de inicio. No es una aplicación nativa; necesitas conexión para consultar vehículos.</p></details>
 <p id="loginNotice" role="status" class="error"></p>

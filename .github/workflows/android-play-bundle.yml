@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [mejoras/continuacion-v027]
-    paths: ['.github/workflows/android-play-bundle.yml']
+    paths: ['.github/workflows/android-play-bundle.yml', 'android/**']
 jobs:
   bundle:
     runs-on: ubuntu-latest

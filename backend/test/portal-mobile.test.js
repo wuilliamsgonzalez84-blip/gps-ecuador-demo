@@ -5,10 +5,10 @@ import vm from 'node:vm';
 const js=fs.readFileSync(new URL('../customer-portal.js',import.meta.url),'utf8');
 const html=fs.readFileSync(new URL('../customer-portal.html',import.meta.url),'utf8');
 const manifest=JSON.parse(fs.readFileSync(new URL('../customer-portal.webmanifest',import.meta.url),'utf8'));
-function setup(){
+function setup({challenge=false}={}){
  const requests=[],nodes=new Map(),events={},docEvents={};
  const make=()=>({value:'',textContent:'',hidden:false,disabled:false,events:{},children:[],addEventListener(k,f){this.events[k]=f;},replaceChildren(){this.children=[];this.value='';},removeAttribute(k){delete this[k];},append(...a){this.children.push(...a);if(!this.value&&a[0]?.value)this.value=a[0].value;}});
- const el=id=>{if(!nodes.has(id)){const n=make();n.hidden=['dashboard','recovery','logout'].includes(id);nodes.set(id,n);}return nodes.get(id)};
+ const el=id=>{if(!nodes.has(id)){const n=make();n.hidden=['dashboard','recovery','logout','secondFactorWrap'].includes(id);nodes.set(id,n);}return nodes.get(id)};
  el('period').value='1';
  const nav={onLine:true};
  const document={getElementById:el,createElement:make,visibilityState:'visible',addEventListener(k,f){docEvents[k]=f;}};
@@ -18,7 +18,7 @@ function setup(){
  const token='a'.repeat(64);
  const position={vehicleId:1,latitude:10.1,longitude:-20.2,speedKmh:50,recordedAt:now};
  const data=url=>url.endsWith('/login')?{token}:url.endsWith('/vehicles')?{vehicles:[{id:1,name:'Fixture'}]}:url.endsWith('/positions')?{positions:[position]}:url.includes('/history?')?{positions:[position]}:{};
- vm.runInContext(js,vm.createContext({document,window,navigator:nav,fetch:async(url,opt)=>{requests.push({url,opt});return url.endsWith('/logout')?{ok:true,status:204}:{ok:true,status:200,json:async()=>data(url)};},Date,URLSearchParams,Intl}));
+ vm.runInContext(js,vm.createContext({document,window,navigator:nav,fetch:async(url,opt)=>{requests.push({url,opt});if(challenge&&url.endsWith('/login')&&!JSON.parse(opt.body).secondFactor)return {ok:false,status:428};return url.endsWith('/logout')?{ok:true,status:204}:{ok:true,status:200,json:async()=>data(url)};},Date,URLSearchParams,Intl}));
  return {el,events,docEvents,document,nav,requests,tick:()=>tick(),consent:v=>consent=v,async login(){el('email').value='fixture@example.test';el('password').value='test-only';await el('loginForm').events.submit({preventDefault(){}});}};
 }
 test('iOS portal install metadata does not advertise native/offline tracking',()=>{
@@ -48,4 +48,13 @@ test('offline, background and pagehide clear coordinates, and pagehide revokes t
  x.events.pagehide();assert.equal(x.el('dashboard').hidden,true);assert.equal(x.el('auth').hidden,false);
  const logout=x.requests.at(-1);assert.equal(logout.url,'/api/customer/logout');assert.equal(logout.opt.keepalive,true);
  assert.match(logout.opt.headers.Authorization,/^Bearer [a-f0-9]{64}$/);
+});
+test('portal reveals factor only after server challenge and never stores the code',async()=>{
+ const x=setup({challenge:true});
+ assert.equal(x.el('secondFactorWrap').hidden,true);
+ await x.login();assert.equal(x.el('secondFactorWrap').hidden,false);assert.equal(x.el('dashboard').hidden,true);
+ x.el('secondFactor').value='123456';await x.login();
+ assert.equal(JSON.parse(x.requests.findLast(r=>r.url.endsWith('/login')).opt.body).secondFactor,'123456');
+ assert.equal(x.el('secondFactor').value,'');assert.equal(x.el('secondFactorWrap').hidden,true);
+ assert.equal(x.el('dashboard').hidden,false);
 });

@@ -114,6 +114,13 @@ class MainActivity : Activity() {
                 SessionPanel(this@MainActivity, CustomerApi(serverUrl.text.toString().trim()), token) { customerToken == token }.open()
             }
         })
+        settingsPanel.addView(Button(this).apply {
+            text = bi("Verificación en dos pasos", "Two-step verification")
+            setOnClickListener {
+                val token = customerToken ?: return@setOnClickListener
+                SecondFactorPanel(this@MainActivity, CustomerApi(serverUrl.text.toString().trim()), token) { customerToken == token }.open()
+            }
+        })
         val uploadVehicleId = EditText(this)
         val vehiclePicker = android.widget.Spinner(this).apply { contentDescription = bi("Seleccionar vehículo", "Select vehicle") }
         val vehicleIds = mutableListOf<Int>()
@@ -181,6 +188,7 @@ class MainActivity : Activity() {
             val url = serverUrl.text.toString().trim()
             val mail = email.text.toString().trim()
             val secret = password.text.toString()
+            val secondFactor = login.secondFactor.text.toString().trim()
             if (url.isBlank() || mail.isBlank() || secret.isBlank()) {
                 login.showMessage(bi("Escribe tu correo y contraseña", "Enter your email and password"))
                 return@setOnClickListener
@@ -193,7 +201,7 @@ class MainActivity : Activity() {
                 var issuedToken: String? = null
                 try {
                     val api = CustomerApi(url)
-                    val token = api.login(mail, secret)
+                    val token = api.login(mail, secret, secondFactor)
                     issuedToken = token
                     val vehicles = api.vehicles(token).optJSONArray("vehicles")
                     val positions = api.positions(token).optJSONArray("positions")
@@ -227,7 +235,9 @@ class MainActivity : Activity() {
                         if (!isDestroyed && !isFinishing && loginGate.complete(attempt, false)) {
                             login.setBusy(false)
                             password.text.clear()
-                            login.showMessage(bi("No se pudo iniciar sesión. Revisa tus datos o conexión.", "Unable to sign in. Check your credentials or connection."))
+                            login.secondFactor.text.clear()
+                            if (e is CustomerApi.SecondFactorRequired) login.requireSecondFactor()
+                            else login.showMessage(bi("No se pudo iniciar sesión. Revisa tus datos, código o conexión.", "Unable to sign in. Check your credentials, code or connection."))
                         }
                     }
                 }
@@ -252,6 +262,7 @@ class MainActivity : Activity() {
         login.recovery.setOnClickListener {
             if (customerToken != null || !loginButton.isEnabled || isDestroyed || isFinishing) return@setOnClickListener
             password.text.clear()
+            login.secondFactor.text.clear()
             login.showMessage("")
             CommercialPanel(this@MainActivity, CustomerApi(serverUrl.text.toString().trim()), null) {
                 customerToken == null && loginButton.isEnabled && !isDestroyed && !isFinishing
@@ -261,6 +272,11 @@ class MainActivity : Activity() {
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE && loginButton.isEnabled) {
                 loginButton.performClick()
                 true
+            } else false
+        }
+        login.secondFactor.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE && loginButton.isEnabled) {
+                loginButton.performClick(); true
             } else false
         }
         fun signOut() {

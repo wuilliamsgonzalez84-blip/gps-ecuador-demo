@@ -35,4 +35,14 @@ CREATE TABLE IF NOT EXISTS vehicle_location_shares (
  FOREIGN KEY (customer_id,vehicle_id) REFERENCES customer_vehicle_access(customer_id,vehicle_id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS location_shares_customer_idx ON vehicle_location_shares(customer_id,expires_at);
+-- Optional server-side second factor. No factor is enabled for any existing account.
+CREATE TABLE IF NOT EXISTS customer_mfa (
+ customer_id BIGINT PRIMARY KEY REFERENCES customer_accounts(id) ON DELETE CASCADE,
+ secret_cipher TEXT NOT NULL,
+ enabled BOOLEAN NOT NULL DEFAULT false,
+ pending_expires_at TIMESTAMPTZ,
+ last_used_step BIGINT CHECK(last_used_step IS NULL OR last_used_step>=0),
+ recovery_hashes TEXT[] NOT NULL DEFAULT '{}',
+ CHECK((enabled AND pending_expires_at IS NULL) OR (NOT enabled AND pending_expires_at IS NOT NULL))
+);
 COMMIT;

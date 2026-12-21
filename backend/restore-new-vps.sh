@@ -74,9 +74,9 @@ rollback(){
   exit "$rc"
 }
 trap rollback EXIT
-install -m 644 "$src/package.json" "$src/package-lock.json" "$src/"customer-server.cjs "$src/"customer-routes.cjs "$src/"alert-routes.cjs "$src/"vehicle-service-routes.cjs "$src/"commercial-routes.cjs "$src/"share-routes.cjs "$src/"recovery-routes.cjs "$src/"push-routes.cjs "$src/"fleet-access-routes.cjs "$src/"billing-routes.cjs "$stage/"
+install -m 644 "$src/package.json" "$src/package-lock.json" "$src/"customer-server.cjs "$src/"customer-routes.cjs "$src/"alert-routes.cjs "$src/"vehicle-service-routes.cjs "$src/"commercial-routes.cjs "$src/"share-routes.cjs "$src/"recovery-routes.cjs "$src/"push-routes.cjs "$src/"fleet-access-routes.cjs "$src/"billing-routes.cjs "$src/"mfa-routes.cjs "$stage/"
 install -m 644 "$src/customer-portal.html" "$src/customer-portal.js" "$src/customer-portal.webmanifest" "$src/customer-portal-icon.png" "$stage/"
-install -m 644 "$src/lib/alert-engine.cjs" "$src/lib/trip-stats.cjs" "$stage/lib/"
+install -m 644 "$src/lib/alert-engine.cjs" "$src/lib/trip-stats.cjs" "$src/lib/mfa.cjs" "$stage/lib/"
 (cd "$stage"; npm ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error; find . -path './node_modules' -prune -o -name '*.cjs' -type f -print0 | xargs -0 -n1 node --check)
 # The runtime user must be able to read newly installed dependencies despite root's restrictive umask.
 chmod -R a+rX "$stage"
@@ -95,6 +95,7 @@ runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador <<'SQL'
 GRANT CONNECT ON DATABASE gps_ecuador TO gps_customer;
 GRANT INSERT(email,password_hash) ON public.customer_accounts TO gps_customer;
 GRANT UPDATE(active,password_hash) ON public.customer_accounts TO gps_customer;
+GRANT SELECT,INSERT,UPDATE,DELETE ON public.customer_mfa TO gps_customer;
 GRANT SELECT,INSERT,UPDATE ON public.customer_setup_tokens TO gps_customer;
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.push_registrations,public.push_deliveries TO gps_customer;
 GRANT USAGE,SELECT ON SEQUENCE public.push_registrations_id_seq TO gps_customer;
@@ -171,6 +172,7 @@ EnvironmentFile=/etc/gps-ecuador/customer.env
 EnvironmentFile=-/etc/gps-ecuador/recovery-email.env
 EnvironmentFile=-/etc/gps-ecuador/push.env
 EnvironmentFile=-/etc/gps-ecuador/billing-test.env
+EnvironmentFile=-/etc/gps-ecuador/mfa.env
 ExecStart=/usr/bin/node /opt/gps-ecuador/customer-api/customer-server.cjs
 Restart=on-failure
 RestartSec=5

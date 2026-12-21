@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.GpsEcuador.Light" parent="@style/Theme.GpsEcuador.Light.Base">
+    <style name="Theme.GpsEcuador.Light" parent="@style/GpsEcuadorLightBase">
         <item name="android:windowSplashScreenBackground">@color/gps_navy</item>
         <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
     </style>
-    <style name="Theme.GpsEcuador.Dark" parent="@style/Theme.GpsEcuador.Dark.Base">
+    <style name="Theme.GpsEcuador.Dark" parent="@style/GpsEcuadorDarkBase">
         <item name="android:windowSplashScreenBackground">@color/gps_navy</item>
         <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
     </style>

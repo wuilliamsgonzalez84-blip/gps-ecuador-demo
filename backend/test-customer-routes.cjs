@@ -12,6 +12,8 @@ const scrypt=promisify(crypto.scrypt);
  const tokens=new Map(),calls=[];
  const db={query:async(sql,p=[])=>{
   calls.push({sql,p});
+  if(['BEGIN','COMMIT','ROLLBACK'].includes(sql))return {rows:[]};
+  if(sql.includes('FROM customer_mfa WHERE'))return {rows:[]};
   if(sql.includes('FROM customer_accounts WHERE email=')) return {rows:p[0]==='one@example.test'?[{id:1,password_hash:stored}]:[]};
   if(sql.includes('INSERT INTO customer_sessions')){tokens.set(p[1],p[0]);return {rows:[],rowCount:1};}
   if(sql.includes('FROM customer_sessions s JOIN'))return {rows:tokens.has(p[0])?[{id:9,customer_id:tokens.get(p[0])}]:[]};
@@ -23,6 +25,7 @@ const scrypt=promisify(crypto.scrypt);
   if(sql.includes('UPDATE customer_sessions'))return {rowCount:1,rows:[]};
   throw Error('Unexpected SQL');
  }};
+ db.connect=async()=>({query:db.query,release(){}});
  const app=express();app.use('/api/customer',customerRoutes(db));
  const server=http.createServer(app);await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const base='http://127.0.0.1:'+server.address().port;

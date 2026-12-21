@@ -9,7 +9,8 @@ const main=read('java/ec/gpsecuador/mobile/MainActivity.kt');
 test('public screen has original branding, credentials, submit and account recovery',()=>{
   assert.match(login,/R\.drawable\.gps_original_logo/);
   assert.match(login,/text = "GPS Ecuador"/);
-  assert.equal((login.match(/= EditText\(activity\)/g)||[]).length,2);
+  assert.equal((login.match(/= EditText\(activity\)/g)||[]).length,3);
+  assert.match(login,/val secondFactor = EditText\(activity\)[\s\S]*?visibility = View\.GONE/);
   assert.equal((login.match(/= Button\(activity\)/g)||[]).length,2);
   assert.match(login,/val recovery = Button\(activity\)/);
   assert.match(login,/form\.addView\(submit,[^\n]+\n\s*form\.addView\(recovery,/);
@@ -21,7 +22,7 @@ test('public screen has original branding, credentials, submit and account recov
   assert.doesNotMatch(login,/CustomerApi|VehicleMapActivity|CommercialPanel|LocationService/);
 });
 test('the dashboard is attached only after successful API authentication, and logout returns to login',()=>{
-  const success=main.slice(main.indexOf('val token = api.login(mail, secret)'),main.indexOf('} catch (e: Exception) {\n                    // A token'));
+  const success=main.slice(main.indexOf('val token = api.login(mail, secret, secondFactor)'),main.indexOf('} catch (e: Exception) {\n                    // A token'));
   assert.match(success,/api\.role\(token\)/);
   assert.match(success,/!loginGate\.complete\(attempt, true\)/);
   assert.match(success,/customerToken = token[\s\S]*showPrivateDashboard\(privateScroll\)/);
