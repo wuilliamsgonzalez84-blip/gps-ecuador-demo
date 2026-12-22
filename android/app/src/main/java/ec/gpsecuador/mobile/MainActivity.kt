@@ -20,6 +20,7 @@ import java.time.Instant
 class MainActivity : Activity() {
     @Volatile private var customerToken: String? = null
     private val loginGate = LoginGate()
+    private var dashboardNavigation: DashboardNavigation? = null
     private var devicePrompt: CancellationSignal? = null
     private var pendingReport: Pair<String, ByteArray>? = null
     private fun exportReport(token: String, bytes: ByteArray) {
@@ -71,10 +72,16 @@ class MainActivity : Activity() {
             val pad = BrandUi.dp(this@MainActivity, 16)
             setPadding(pad, pad, pad, pad)
         }
-        root.addView(BrandUi.header(this, "GPS Ecuador", bi("Rastreo vehicular privado", "Private vehicle tracking")))
+        val navigationTitle = TextView(this)
+        val navigationButton = Button(this).apply { text = bi("☰ Menú", "☰ Menu") }
+        val navigationBar = BrandUi.navigationBar(this, navigationTitle, navigationButton)
+        val homePanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(homePanel)
+        val selectionPanel = BrandUi.section(root, bi("Selecciona tu vehículo", "Select your vehicle"))
         val account = BrandUi.section(root, bi("Mi cuenta", "My account"))
         val vehiclesPanel = BrandUi.section(root, bi("Mis vehículos y recorridos", "My vehicles and routes"))
-        val servicesPanel = BrandUi.section(root, bi("Alertas y servicios", "Alerts and services"))
+        val historyPanel = BrandUi.section(root, bi("Historial de recorridos", "Route history"))
+        val servicesPanel = BrandUi.section(root, bi("Otros servicios", "Other services"))
         val remotePanel = BrandUi.section(root, bi("Rastreo desde el teléfono", "Phone tracking"))
         val localPanel = BrandUi.section(root, bi("GPS local y posiciones guardadas", "Local GPS and saved positions"))
         val settingsPanel = BrandUi.section(root, bi("Configuración y privacidad", "Settings and privacy"))
@@ -105,13 +112,20 @@ class MainActivity : Activity() {
                     }.show()
             }
         })
-        remotePanel.addView(TextView(this).apply { text = bi("Para enviar posiciones, selecciona el ID del vehículo autorizado en Mis vehículos. El envío automático solo se activa con tu permiso y puedes detenerlo desde la notificación.", "To send positions, select an authorized vehicle ID in My vehicles. Automatic tracking starts only with your permission and can be stopped from the notification.") })
+        remotePanel.addView(TextView(this).apply { text = bi("Para enviar posiciones, selecciona un vehículo autorizado arriba. El envío automático solo se activa con tu permiso y puedes detenerlo desde la notificación.", "To send positions, select an authorized vehicle above. Automatic tracking starts only with your permission and can be stopped from the notification.") })
         val serverUrl = EditText(this).apply { hint = tr("Servidor HTTPS"); setText("https://api.gpsecuadorpro.com"); isFocusable = false; isCursorVisible = false; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI }
         settingsPanel.addView(Button(this).apply {
             text = bi("Sesiones activas y seguridad", "Active sessions and security")
             setOnClickListener {
                 val token = customerToken ?: return@setOnClickListener
                 SessionPanel(this@MainActivity, CustomerApi(serverUrl.text.toString().trim()), token) { customerToken == token }.open()
+            }
+        })
+        settingsPanel.addView(Button(this).apply {
+            text = bi("Verificación en dos pasos", "Two-step verification")
+            setOnClickListener {
+                val token = customerToken ?: return@setOnClickListener
+                SecondFactorPanel(this@MainActivity, CustomerApi(serverUrl.text.toString().trim()), token) { customerToken == token }.open()
             }
         })
         val uploadVehicleId = EditText(this)
@@ -134,17 +148,24 @@ class MainActivity : Activity() {
             pickerToken = token
             if (vehicleIds.size == 1) { vehiclePicker.setSelection(1); uploadVehicleId.setText(vehicleIds[0].toString()) }
         }
+        val serverHistory = TextView(this).apply { text = tr("Historial del servidor: sin consultar"); setPadding(0, 12, 0, 12); accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        fun clearHistorySelection() {
+            latestAuthorizedLocation = null
+            latestAuthorizedRecordedAt = ""
+            latestAuthorizedVehicleId = 0
+            serverHistory.text = tr("Historial del servidor: sin consultar")
+        }
         vehiclePicker.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) { uploadVehicleId.text.clear() }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) { uploadVehicleId.text.clear(); clearHistorySelection() }
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
                 val selected = if (pickerToken != null && pickerToken == customerToken) vehicleIds.getOrNull(position-1) else null
+                if (uploadVehicleId.text.toString().toIntOrNull() != selected) clearHistorySelection()
                 uploadVehicleId.setText(selected?.toString() ?: "")
             }
         }
         lateinit var mapButton: Button
-        val serverHistory = TextView(this).apply { text = tr("Historial del servidor: sin consultar"); setPadding(0, 12, 0, 12); accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE }
         customerStatus = TextView(this).apply { text = tr("Sin sesión iniciada"); accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE }
-        account.addView(customerStatus)
+        root.addView(customerStatus, 0, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = BrandUi.dp(this@MainActivity, 8) })
         BrandUi.status(customerStatus)
         val adminButton = Button(this).apply {
             text = tr("Panel de administrador")
@@ -173,14 +194,31 @@ class MainActivity : Activity() {
 
         val privateScroll = android.widget.ScrollView(this).apply {
             isFillViewport = true
-            setBackgroundColor(BrandUi.navy(this@MainActivity))
+            setBackgroundColor(BrandUi.page(this@MainActivity))
             addView(root)
+        }
+        // The top bar belongs to the authenticated screen, not to the scrolling page.
+        val privateDashboard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(BrandUi.page(this@MainActivity))
+            addView(navigationBar, LinearLayout.LayoutParams(-1, -2))
+            addView(privateScroll, LinearLayout.LayoutParams(-1, 0, 1f))
             protectSystemBars()
         }
+        val navigation = DashboardNavigation(this, privateScroll, navigationButton, navigationTitle, mapOf(
+            DashboardPage.HOME to listOf(homePanel),
+            DashboardPage.MENU to listOf(account, settingsPanel),
+            DashboardPage.VEHICLES to listOf(selectionPanel, vehiclesPanel),
+            DashboardPage.HISTORY to listOf(selectionPanel, historyPanel),
+            DashboardPage.PHONE to listOf(selectionPanel, remotePanel, localPanel),
+            DashboardPage.SERVICES to listOf(servicesPanel)
+        )) { customerToken != null }
+        dashboardNavigation = navigation
         loginButton.setOnClickListener {
             val url = serverUrl.text.toString().trim()
             val mail = email.text.toString().trim()
             val secret = password.text.toString()
+            val secondFactor = login.secondFactor.text.toString().trim()
             if (url.isBlank() || mail.isBlank() || secret.isBlank()) {
                 login.showMessage(bi("Escribe tu correo y contraseña", "Enter your email and password"))
                 return@setOnClickListener
@@ -193,7 +231,7 @@ class MainActivity : Activity() {
                 var issuedToken: String? = null
                 try {
                     val api = CustomerApi(url)
-                    val token = api.login(mail, secret)
+                    val token = api.login(mail, secret, secondFactor)
                     issuedToken = token
                     val vehicles = api.vehicles(token).optJSONArray("vehicles")
                     val positions = api.positions(token).optJSONArray("positions")
@@ -215,10 +253,9 @@ class MainActivity : Activity() {
                             .hideSoftInputFromWindow(loginButton.windowToken, 0)
                         login.clear()
                         history.text = LocationHistory.summary(this@MainActivity)
-                        privateScroll.scrollTo(0, 0)
-                        showPrivateDashboard(privateScroll)
+                        navigation.show(DashboardPage.HOME)
+                        showPrivateDashboard(privateDashboard)
                         customerStatus.text = bi("Sesión iniciada. Vehículos autorizados: ${vehicles?.length() ?: 0}. Posiciones disponibles: ${positions?.length() ?: 0}.","Signed in. Authorized vehicles: ${vehicles?.length() ?: 0}. Available positions: ${positions?.length() ?: 0}.")
-                        mapButton.performClick()
                     }
                 } catch (e: Exception) {
                     // A token might have been issued before a subsequent API request failed.
@@ -227,7 +264,9 @@ class MainActivity : Activity() {
                         if (!isDestroyed && !isFinishing && loginGate.complete(attempt, false)) {
                             login.setBusy(false)
                             password.text.clear()
-                            login.showMessage(bi("No se pudo iniciar sesión. Revisa tus datos o conexión.", "Unable to sign in. Check your credentials or connection."))
+                            login.secondFactor.text.clear()
+                            if (e is CustomerApi.SecondFactorRequired) login.requireSecondFactor()
+                            else login.showMessage(bi("No se pudo iniciar sesión. Revisa tus datos, código o conexión.", "Unable to sign in. Check your credentials, code or connection."))
                         }
                     }
                 }
@@ -252,15 +291,36 @@ class MainActivity : Activity() {
         login.recovery.setOnClickListener {
             if (customerToken != null || !loginButton.isEnabled || isDestroyed || isFinishing) return@setOnClickListener
             password.text.clear()
+            login.secondFactor.text.clear()
             login.showMessage("")
             CommercialPanel(this@MainActivity, CustomerApi(serverUrl.text.toString().trim()), null) {
                 customerToken == null && loginButton.isEnabled && !isDestroyed && !isFinishing
             }.recoveryMenu(email.text.toString().trim())
         }
+        login.plans.setOnClickListener {
+            if (customerToken != null || !loginButton.isEnabled || isDestroyed || isFinishing) return@setOnClickListener
+            PublicPlansScreen.show(this@MainActivity) { plan ->
+                if (customerToken == null && loginButton.isEnabled && !isDestroyed && !isFinishing) {
+                    val contact = "wallynconsctructiom@gmail.com" // Published GPS Ecuador support address.
+                    try {
+                        startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$contact")).apply {
+                            putExtra(Intent.EXTRA_SUBJECT, bi("Consulta GPS Ecuador: ${plan.displayName}", "GPS Ecuador inquiry: ${plan.displayName}"))
+                        })
+                    } catch (_: Exception) {
+                        android.widget.Toast.makeText(this, bi("Escríbenos a $contact", "Contact us at $contact"), android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
         password.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE && loginButton.isEnabled) {
                 loginButton.performClick()
                 true
+            } else false
+        }
+        login.secondFactor.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE && loginButton.isEnabled) {
+                loginButton.performClick(); true
             } else false
         }
         fun signOut() {
@@ -286,6 +346,7 @@ class MainActivity : Activity() {
             state.text = tr("Rastreo detenido al cerrar sesión")
             customerStatus.text = tr("Sesión cerrada en este teléfono")
             history.text = ""
+            navigation.reset()
             showLogin(login)
             if (token != null) releaseSession(serverUrl.text.toString().trim(), token)
         }
@@ -307,8 +368,17 @@ class MainActivity : Activity() {
                     }.show()
             }
         })
-        vehiclesPanel.addView(TextView(this).apply { text = bi("Selecciona tu vehículo", "Select your vehicle") })
-        vehiclesPanel.addView(vehiclePicker)
+        selectionPanel.addView(vehiclePicker)
+        val operationsButton = Button(this).apply {
+            text = bi("Centro de control y diagnóstico", "Control center and diagnostics")
+            setOnClickListener {
+                val token = customerToken ?: return@setOnClickListener
+                OperationsPanel(this@MainActivity, CustomerApi(serverUrl.text.toString().trim()), token) {
+                    customerToken == token
+                }.open()
+            }
+        }
+        vehiclesPanel.addView(operationsButton)
         vehiclesPanel.addView(Button(this).apply {
             text = bi("Demostración de movimiento (simulada)", "Simulated vehicle movement")
             setOnClickListener { if (customerToken != null) DemoDrive.show(this@MainActivity) }
@@ -373,12 +443,12 @@ class MainActivity : Activity() {
                 }
             } catch (e: Exception) { customerStatus.text = bi("Error de ubicación: ${e.message}","Location error: ${e.message}") }
         } })
-        vehiclesPanel.addView(serverHistory)
+        historyPanel.addView(serverHistory)
         BrandUi.status(serverHistory)
-        vehiclesPanel.addView(Button(this).apply { text = tr("Consultar historial real (últimos 7 días)"); setOnClickListener {
+        historyPanel.addView(Button(this).apply { text = tr("Consultar historial real (últimos 7 días)"); setOnClickListener {
             val token = customerToken
             val id = uploadVehicleId.text.toString().toIntOrNull()
-            if (token == null || id == null || id <= 0) { serverHistory.text = tr("Inicia sesión y escribe el ID de tu vehículo"); return@setOnClickListener }
+            if (token == null || id == null || id <= 0) { serverHistory.text = tr("Selecciona un vehículo autorizado"); return@setOnClickListener }
             val url = serverUrl.text.toString().trim()
             serverHistory.text = tr("Consultando historial privado...")
             Thread {
@@ -394,16 +464,16 @@ class MainActivity : Activity() {
                     val lon = latest?.getDouble("longitude")
                     val whenRecorded = latest?.optString("recordedAt") ?: ""
                     runOnUiThread {
-                        if (customerToken != token || isDestroyed || isFinishing) return@runOnUiThread
+                        if (customerToken != token || isDestroyed || isFinishing || uploadVehicleId.text.toString().toIntOrNull() != id) return@runOnUiThread
                         latestAuthorizedLocation = if (lat != null && lon != null) Pair(lat, lon) else null
                         latestAuthorizedRecordedAt = whenRecorded
                         latestAuthorizedVehicleId = if (latestAuthorizedLocation != null) id else 0
                         serverHistory.text = if (count == 0) tr("No hay posiciones en el servidor para este vehículo durante los últimos 7 días.") else bi("Historial real: $count posiciones. Última: $whenRecorded. Pulsa Ver ubicación en mapa para abrirla.","Actual history: $count positions. Latest: $whenRecorded. Tap View position on map to open it.")
                     }
-                } catch (e: Exception) { runOnUiThread { if (customerToken == token && !isDestroyed && !isFinishing) serverHistory.text = bi("No se pudo consultar el historial: ${e.message}","Could not retrieve history: ${e.message}") } }
+                } catch (e: Exception) { runOnUiThread { if (customerToken == token && !isDestroyed && !isFinishing && uploadVehicleId.text.toString().toIntOrNull() == id) serverHistory.text = bi("No se pudo consultar el historial: ${e.message}","Could not retrieve history: ${e.message}") } }
             }.start()
         } })
-        vehiclesPanel.addView(Button(this).apply { text = tr("Ver ubicación en mapa integrado"); setOnClickListener {
+        historyPanel.addView(Button(this).apply { text = tr("Ver ubicación en mapa integrado"); setOnClickListener {
             val loc = latestAuthorizedLocation
             val token = customerToken
             val recordedAt = latestAuthorizedRecordedAt
@@ -482,7 +552,18 @@ class MainActivity : Activity() {
             }.start()
         } }
         vehiclesPanel.addView(mapButton, 1)
-        servicesPanel.addView(Button(this).apply {
+        vehiclesPanel.addView(Button(this).apply {
+            text = bi("Historial de recorridos", "Route history")
+            setOnClickListener { navigation.show(DashboardPage.HISTORY) }
+        })
+        fun alertPanel(): AlertsPanel? {
+            val token = customerToken ?: return null
+            val url = serverUrl.text.toString().trim()
+            return AlertsPanel(this@MainActivity, CustomerApi(url), token) {
+                customerToken == token && serverUrl.text.toString().trim() == url
+            }
+        }
+        val alertsButton = Button(this).apply {
             text = tr("Alertas y geocercas")
             setOnClickListener {
                 val token = customerToken
@@ -499,7 +580,8 @@ class MainActivity : Activity() {
                     customerStatus.text = tr("No se pudo abrir el servidor HTTPS")
                 }
             }
-        })
+        }
+        servicesPanel.addView(alertsButton)
         servicesPanel.addView(Button(this).apply {
             text = bi("Mensualidades (modo de prueba)","Monthly billing (test mode)")
             setOnClickListener {
@@ -509,7 +591,7 @@ class MainActivity : Activity() {
                 BillingPanel(this@MainActivity,CustomerApi(url),token){customerToken==token&&serverUrl.text.toString().trim()==url}.open()
             }
         })
-        servicesPanel.addView(Button(this).apply {
+        val fleetButton = Button(this).apply {
             text = tr("Flotas y usuarios autorizados")
             setOnClickListener {
                 val token=customerToken
@@ -517,8 +599,9 @@ class MainActivity : Activity() {
                 val url=serverUrl.text.toString().trim()
                 FleetPanel(this@MainActivity,CustomerApi(url),token){customerToken==token && serverUrl.text.toString().trim()==url}.open()
             }
-        })
-        servicesPanel.addView(Button(this).apply {
+        }
+        servicesPanel.addView(fleetButton)
+        settingsPanel.addView(Button(this).apply {
             text = tr("Notificaciones de alertas")
             setOnClickListener {
                 val token=customerToken
@@ -527,7 +610,7 @@ class MainActivity : Activity() {
                 PushAlerts.open(this@MainActivity,CustomerApi(url),token){ customerToken==token && serverUrl.text.toString().trim()==url }
             }
         })
-        servicesPanel.addView(Button(this).apply {
+        val reportsButton = Button(this).apply {
             text = tr("Mantenimiento y reportes")
             setOnClickListener {
                 val token = customerToken
@@ -537,7 +620,8 @@ class MainActivity : Activity() {
                     { customerToken == token && serverUrl.text.toString().trim() == url },
                     { bytes -> exportReport(token, bytes) }).open()
             }
-        })
+        }
+        servicesPanel.addView(reportsButton)
         state = TextView(this).apply { text = tr("Seguimiento desactivado") }
         remotePanel.addView(state, 2)
         BrandUi.status(state)
@@ -565,6 +649,18 @@ class MainActivity : Activity() {
         } })
         settingsPanel.addView(Button(this).apply { text = tr("Política de privacidad"); setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://api.gpsecuadorpro.com/privacy.html"))) } })
         settingsPanel.addView(Button(this).apply { text = tr("Solicitar eliminación de cuenta"); tag = BrandUi.Action.DANGER; setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://api.gpsecuadorpro.com/delete-account.html"))) } })
+        BrandUi.launcher(homePanel, listOf(
+            BrandUi.Shortcut(bi("Mapa en vivo", "Live map"), R.drawable.home_map, BrandUi.Action.BLUE) { mapButton.performClick() },
+            BrandUi.Shortcut(bi("Mis vehículos", "My vehicles"), R.drawable.home_car) { navigation.show(DashboardPage.VEHICLES) },
+            BrandUi.Shortcut(bi("Geocercas", "Geofences"), R.drawable.home_geofence, BrandUi.Action.PRIMARY) { alertPanel()?.openGeofences() },
+            BrandUi.Shortcut(bi("Alertas", "Alerts"), R.drawable.home_alerts) { alertsButton.performClick() },
+            BrandUi.Shortcut(bi("Historial", "History"), R.drawable.home_history) { navigation.show(DashboardPage.HISTORY) },
+            BrandUi.Shortcut(bi("Centro de control", "Control center"), R.drawable.home_control) { operationsButton.performClick() },
+            BrandUi.Shortcut(bi("Rastreo por teléfono", "Phone tracking"), R.drawable.home_phone) { navigation.show(DashboardPage.PHONE) },
+            BrandUi.Shortcut(bi("Mantenimiento y reportes", "Maintenance and reports"), R.drawable.home_reports) { reportsButton.performClick() },
+            BrandUi.Shortcut(bi("Flotas", "Fleets"), R.drawable.home_fleet) { fleetButton.performClick() },
+            BrandUi.Shortcut(bi("Otros servicios", "Other services"), R.drawable.home_more) { navigation.show(DashboardPage.SERVICES) }
+        )) { customerToken != null }
         BrandUi.decorate(root)
         showLogin(login)
     }
@@ -572,14 +668,20 @@ class MainActivity : Activity() {
         check(customerToken == null)
         setContentView(login.view)
     }
-    private fun showPrivateDashboard(dashboard: android.widget.ScrollView) {
+    private fun showPrivateDashboard(dashboard: android.view.View) {
         check(customerToken != null)
         setContentView(dashboard)
     }
     private fun releaseSession(url: String, token: String) {
         Thread { try { CustomerApi(url).logout(token) } catch (_: Exception) {} }.start()
     }
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (dashboardNavigation?.back() != true) super.onBackPressed()
+    }
     override fun onDestroy() {
+        dashboardNavigation?.reset()
+        dashboardNavigation = null
         loginGate.cancel()
         devicePrompt?.cancel()
         devicePrompt = null

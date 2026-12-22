@@ -15,7 +15,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/** Public landing screen: brand, credentials and account recovery, without private controls. */
+/** Public landing screen: brand, credentials, account recovery and public plan inquiry, without private controls. */
 internal class LoginScreen(private val activity: Activity) {
     private fun dp(n: Int) = BrandUi.dp(activity, n)
     private val navy = BrandUi.navy(activity)
@@ -37,12 +37,27 @@ internal class LoginScreen(private val activity: Activity) {
         setAutofillHints(View.AUTOFILL_HINT_PASSWORD)
         isSaveEnabled = false
     }
+    val secondFactor = EditText(activity).apply {
+        hint = bi("Código de verificación o recuperación", "Verification or recovery code")
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        filters = arrayOf(android.text.InputFilter.LengthFilter(40))
+        id = View.generateViewId()
+        setSingleLine(true)
+        imeOptions = EditorInfo.IME_ACTION_DONE
+        isSaveEnabled = false
+        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        visibility = View.GONE
+    }
     val submit = Button(activity).apply {
         text = bi("Iniciar sesión", "Sign in")
         tag = BrandUi.Action.BLUE
     }
     val recovery = Button(activity).apply {
         text = bi("¿Olvidaste tu contraseña? / Recuperar cuenta", "Forgot password? / Recover account")
+        tag = BrandUi.Action.SECONDARY
+    }
+    val plans = Button(activity).apply {
+        text = bi("Planes", "Plans")
         tag = BrandUi.Action.SECONDARY
     }
     val status = TextView(activity).apply {
@@ -78,8 +93,10 @@ internal class LoginScreen(private val activity: Activity) {
         email.nextFocusForwardId = password.id
         form.addView(email, LinearLayout.LayoutParams(-1, -2))
         form.addView(password, LinearLayout.LayoutParams(-1, -2))
+        form.addView(secondFactor, LinearLayout.LayoutParams(-1, -2))
         form.addView(submit, LinearLayout.LayoutParams(-1, -2))
         form.addView(recovery, LinearLayout.LayoutParams(-1, -2))
+        form.addView(plans, LinearLayout.LayoutParams(-1, -2))
         form.addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         BrandUi.decorate(form)
         addView(form, android.widget.FrameLayout.LayoutParams(-1, -2))
@@ -98,15 +115,27 @@ internal class LoginScreen(private val activity: Activity) {
         status.text = message
         status.visibility = if (message.isEmpty()) View.GONE else View.VISIBLE
     }
+    fun requireSecondFactor() {
+        secondFactor.visibility = View.VISIBLE
+        secondFactor.text.clear()
+        password.imeOptions = EditorInfo.IME_ACTION_NEXT
+        password.nextFocusForwardId = secondFactor.id
+        showMessage(bi("Escribe nuevamente tu contraseña y el código de tu autenticador o de recuperación.", "Re-enter your password and an authenticator or recovery code."))
+    }
     fun setBusy(busy: Boolean) {
         email.isEnabled = !busy
         password.isEnabled = !busy
+        secondFactor.isEnabled = !busy
         submit.isEnabled = !busy
         recovery.isEnabled = !busy
+        plans.isEnabled = !busy
     }
     fun clear() {
         email.text.clear()
         password.text.clear()
+        secondFactor.text.clear()
+        secondFactor.visibility = View.GONE
+        password.imeOptions = EditorInfo.IME_ACTION_DONE
         showMessage("")
         setBusy(false)
     }

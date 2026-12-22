@@ -2,8 +2,8 @@ name: GPS Ecuador Play Bundle
 on:
   workflow_dispatch:
   push:
-    branches: [mejoras/mapa-demo-v026]
-    paths: ['.github/workflows/android-play-bundle.yml']
+    branches: [mejoras/continuacion-v027]
+    paths: ['.github/workflows/android-play-bundle.yml', 'android/**']
 jobs:
   bundle:
     runs-on: ubuntu-latest
@@ -20,7 +20,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.13'
       - name: Prepare Android SDK 36
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
@@ -58,12 +58,13 @@ jobs:
           unzip -tq "$aab"
           jarsigner -verify "$aab" | tee "$RUNNER_TEMP/gps-signature-check.txt"
           grep -F 'jar verified.' "$RUNNER_TEMP/gps-signature-check.txt"
-          keytool -printcert -jarfile "$aab" -J-Duser.language=en | grep 'SHA256:'
+          actual=$(keytool -printcert -jarfile "$aab" -J-Duser.language=en | awk '/SHA256:/{print $2; exit}')
+          test "$actual" = 'AA:C6:7D:E9:C4:9E:67:5F:85:4A:30:91:A8:82:6C:02:A9:CF:88:24:69:A7:D5:66:59:0C:2C:3C:D6:0C:4B:F5' || { echo "Upload certificate mismatch"; exit 1; }
           grep -F 'https://api.gpsecuadorpro.com' android/app/src/main/java/ec/gpsecuador/mobile/MainActivity.kt
       - name: Save signed AAB
         uses: actions/upload-artifact@v4
         with:
-          name: GPS-Ecuador-0.2.6-Play-signed-AAB
+          name: GPS-Ecuador-0.2.8-Play-signed-AAB
           path: android/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
       - name: Remove temporary private key

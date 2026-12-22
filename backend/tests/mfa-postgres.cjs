@@ -1,0 +1,64 @@
+'use strict';
+// This suite requires the disposable DB and restricted role created by alerts-postgres.cjs.
+const assert=require('node:assert/strict');
+const crypto=require('node:crypto');
+const {promisify}=require('node:util');
+const {Pool}=require('pg');
+const express=require('express');
+const routes=require('../customer-routes.cjs');
+const mfa=require('../lib/mfa.cjs');
+const {loginWithMfa}=require('../mfa-routes.cjs');
+if(process.env.PGDATABASE!=='gps_alerts_test'||process.env.GPS_DISPOSABLE_DB!=='yes')throw Error('Disposable test DB required');
+const root=new Pool(),db=new Pool({options:'-c role=gps_customer'});
+const key=crypto.randomBytes(32),scrypt=promisify(crypto.scrypt);
+let server;
+async function main(){
+ const email='mfa-fixture@example.test',password='Fixture-password-2026',salt=crypto.randomBytes(16);
+ const stored=salt.toString('hex')+':'+(await scrypt(password,salt,64)).toString('hex');
+ const id=(await root.query('INSERT INTO customer_accounts(email,password_hash) VALUES($1,$2) RETURNING id',[email,stored])).rows[0].id;
+ const app=express();app.use('/api/customer',routes(db,{mfaKey:key,recoveryMailer:null,billingProvider:null}));
+ server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+ const base='http://127.0.0.1:'+server.address().port+'/api/customer';
+ const request=async(path,token,body)=>{
+  const r=await fetch(base+path,{method:body?'POST':'GET',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+  return {status:r.status,body:r.status===204?null:await r.json()};
+ };
+ const login=async(code,pass=password)=>request('/login',null,{email,password:pass,...(code?{secondFactor:code}:{})});
+ const first=await login();assert.equal(first.status,200);const token=first.body.token;
+ const old=(await login()).body.token;
+ assert.equal((await request('/mfa')).status,401);
+ assert.deepEqual((await request('/mfa',token)).body,{available:true,enabled:false,recoveryCodesRemaining:0});
+ assert.equal((await request('/mfa/begin',token,{password:'wrong',consent:true})).status,401);
+ const begin=await request('/mfa/begin',token,{password,consent:true});
+ assert.equal(begin.status,200);assert.match(begin.body.secret,/^[A-Z2-7]{32}$/);
+ let state=(await root.query('SELECT * FROM customer_mfa WHERE customer_id=$1',[id])).rows[0];
+ assert.equal(state.enabled,false);
+ const secret=mfa.decrypt(state.secret_cipher,key,id);
+ assert.equal(mfa.base32(secret),begin.body.secret);assert(!state.secret_cipher.includes(begin.body.secret));
+ const step=Math.floor(Date.now()/30000);
+ const enable=await request('/mfa/confirm',token,{password,consent:true,code:mfa.hotp(secret,step)});
+ assert.equal(enable.status,200);
+ const codes=enable.body.recoveryCodes;assert.equal(codes.length,8);
+ assert.equal((await request('/me',old)).status,401);
+ const challenge=await login();assert.equal(challenge.status,428);assert.equal(challenge.body.code,'MFA_REQUIRED');assert(!challenge.body.token);
+ await assert.rejects(loginWithMfa(db,{email,password},async()=>true,null),/MFA unavailable/);
+ assert.equal((await login('not-a-code')).status,401);
+ assert.equal((await login(mfa.hotp(secret,step))).status,401);
+ const use=await Promise.all([login(codes[0]),login(codes[0])]);assert.deepEqual(use.map(r=>r.status).sort(),[200,401]);
+ const current=use.find(r=>r.status===200).body.token;
+ assert.equal((await request('/mfa',current)).body.recoveryCodesRemaining,7);
+ assert.equal((await request('/mfa/begin',current,{password,consent:true})).status,409);
+ // A password recovery changes the password but must never erase MFA.
+ const resetCode=crypto.randomBytes(32).toString('hex'),digest=crypto.createHash('sha256').update(resetCode).digest('hex');
+ await root.query("INSERT INTO customer_setup_tokens(customer_id,token_hash,expires_at) VALUES($1,$2,now()+interval '5 minutes')",[id,digest]);
+ const nextPassword='Fixture-new-password-2026';
+ assert.equal((await request('/setup-password',null,{code:resetCode,password:nextPassword})).status,204);
+ assert.equal((await request('/me',current)).status,401);
+ assert.equal((await login(null,nextPassword)).status,428);
+ const second=await login(codes[1],nextPassword);assert.equal(second.status,200);
+ assert.equal((await request('/mfa/disable',second.body.token,{password:nextPassword,consent:true,code:codes[2]})).status,200);
+ assert.equal((await login(null,nextPassword)).status,200);
+ assert.equal((await root.query('SELECT 1 FROM customer_mfa WHERE customer_id=$1',[id])).rowCount,0);
+ console.log('MFA_POSTGRES_ENROLL_LOGIN_REPLAY_RECOVERY_DISABLE_OK');
+}
+main().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{if(server)await new Promise(r=>server.close(r));await Promise.all([root.end(),db.end()]);});

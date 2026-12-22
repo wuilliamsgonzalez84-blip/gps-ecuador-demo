@@ -25,7 +25,10 @@ test('Android launcher and round launcher use the branded icon, not system defau
         assert.match(icon,/@color\/gps_navy/);
     }
     assert.match(read('res/mipmap-anydpi-v33/ic_launcher.xml'),/@drawable\/gps_original_monochrome/);
-    assert.match(read('res/values/themes.xml'),/@drawable\/gps_original_logo/);
+    // minSdk 26: adaptive icon is always available; no incompatible drawable-to-mipmap alias.
+    assert.doesNotMatch(read('res/values/themes.xml'),/<item type="mipmap" name="ic_launcher">/);
+    assert.match(read('res/values/themes.xml'),/name="GpsEcuadorLightBase" parent="@android:style\/Theme.Material.Light.NoActionBar"/);
+    assert.match(read('res/values-v31/themes.xml'),/parent="@style\/GpsEcuadorLightBase"/);
     assert.match(read('res/values-v31/themes.xml'),/windowSplashScreenAnimatedIcon">@mipmap\/ic_launcher/);
 });
 test('Vivid branding retains contrast for normal-size text in both themes',()=>{

@@ -87,6 +87,38 @@ internal object BrandUi {
         return banner
     }
 
+    /** Fixed private top bar: the original logo, current page and one obvious action.
+     * On narrow displays and accessibility text sizes, stack the title and action. */
+    fun navigationBar(c: Context, title: TextView, menu: Button): LinearLayout {
+        val config = c.resources.configuration
+        val stacked = config.screenWidthDp < 340 || config.fontScale >= 1.4f
+        val bar = LinearLayout(c).apply {
+            orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = shape(c, card(c), 0, border(c))
+            setPadding(dp(c, 12), dp(c, 6), dp(c, 12), dp(c, 6))
+        }
+        val brand = LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        brand.addView(ImageView(c).apply {
+            setImageResource(R.drawable.gps_original_logo)
+            background = shape(c, navy(c), 10)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(c, 40), dp(c, 40)).apply { marginEnd = dp(c, 8) })
+        title.textSize = 19f
+        title.setTextColor(text(c))
+        title.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        title.markHeading()
+        brand.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        bar.addView(brand, if (stacked) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(c, 8) })
+        bar.addView(menu, LinearLayout.LayoutParams(if (stacked) -1 else -2, -2))
+        action(menu, Action.BLUE)
+        return bar
+    }
+
     /** Card with a real section heading; the root controls spacing and scrolling. */
     fun section(root: LinearLayout, title: String): LinearLayout {
         val c = root.context
@@ -163,10 +195,60 @@ internal object BrandUi {
         }
     }
 
+    data class Shortcut(val label: String, val icon: Int, val kind: Action = Action.SECONDARY, val open: () -> Unit)
+
+    /** Phone-style shortcut grid: native, scrollable, with a full-width option for large fonts. */
+    fun launcher(root: LinearLayout, shortcuts: List<Shortcut>, authenticated: () -> Boolean) {
+        val c = root.context
+        val config = c.resources.configuration
+        val columns = if (config.screenWidthDp < 320 || config.fontScale >= 1.4f) 1 else 2
+        val gap = dp(c, 10)
+        root.addView(heading(c, bi("Accesos rápidos", "Quick access"), 20f, accent(c)),
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gap })
+        shortcuts.chunked(columns).forEach { items ->
+            val row = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }
+            items.forEachIndexed { index, shortcut ->
+                val tile = Button(c).apply {
+                    text = shortcut.label
+                    tag = shortcut
+                    setOnClickListener { if (authenticated()) shortcut.open() }
+                }
+                row.addView(tile, LinearLayout.LayoutParams(0, -1, 1f).apply {
+                    if (index > 0) marginStart = gap
+                })
+            }
+            if (items.size < columns) row.addView(View(c), LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = gap })
+            root.addView(row, LinearLayout.LayoutParams(-1, -2))
+        }
+    }
+
+    private fun styleShortcut(button: Button, shortcut: Shortcut) {
+        action(button, shortcut.kind)
+        val c = button.context
+        button.minHeight = dp(c, 116)
+        button.minimumWidth = 0
+        button.minWidth = 0
+        button.textSize = 17f
+        button.setSingleLine(false)
+        button.maxLines = Int.MAX_VALUE
+        button.ellipsize = null
+        button.gravity = Gravity.CENTER
+        button.setPadding(dp(c, 8), dp(c, 14), dp(c, 8), dp(c, 14))
+        button.compoundDrawablePadding = dp(c, 10)
+        val icon = c.getDrawable(shortcut.icon)?.mutate()
+        icon?.setBounds(0, 0, dp(c, 34), dp(c, 34))
+        icon?.setTint(when (shortcut.kind) { Action.BLUE -> Color.WHITE; Action.PRIMARY -> navy(c); else -> accent(c) })
+        button.setCompoundDrawables(null, icon, null, null)
+    }
+
     /** Style existing native controls without changing their click handlers or enabled state. */
     fun decorate(view: View) {
         when (view) {
-            is Button -> action(view, (view.tag as? Action) ?: Action.SECONDARY)
+            is Button -> {
+                val shortcut = view.tag as? Shortcut
+                if (shortcut != null) styleShortcut(view, shortcut)
+                else action(view, (view.tag as? Action) ?: Action.SECONDARY)
+            }
             is EditText -> field(view)
             is ViewGroup -> for (i in 0 until view.childCount) decorate(view.getChildAt(i))
         }

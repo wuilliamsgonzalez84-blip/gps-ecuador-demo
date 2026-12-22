@@ -115,4 +115,37 @@ function evaluateVoltage(rule,previous,position,now=Date.now()){
   {low:'external_voltage_low',normal:'external_voltage_restored'}:
   {low:'gps_battery_low',normal:'gps_battery_restored'}});
 }
-module.exports={distanceMeters,evaluateGeofence,evaluateScheduledGeofence,validateSchedule,scheduleWindow,evaluateSpeed,evaluateIo,evaluateVoltage};
+// Spherical cross-track distance to a bounded segment (not road routing).
+const RAD=Math.PI/180,EARTH=6371008.8;
+function bearing(a,b){
+ const x=a.latitude*RAD,y=b.latitude*RAD,lon=(b.longitude-a.longitude)*RAD;
+ return Math.atan2(Math.sin(lon)*Math.cos(y),Math.cos(x)*Math.sin(y)-Math.sin(x)*Math.cos(y)*Math.cos(lon));
+}
+function validateRoute(points,width){
+ if(!Array.isArray(points)||points.length<2||points.length>60||!Number.isInteger(width)||width<100||width>5000)return null;
+ if(points.some(p=>!p||!coordinate(p.latitude,p.longitude)||Math.abs(p.latitude)>85))return null;
+ for(let i=1;i<points.length;i++){const distance=distanceMeters(points[i-1],points[i]);if(distance<10||distance>100000)return null;}
+ return {points:points.map(p=>({latitude:p.latitude,longitude:p.longitude})),widthMeters:width};
+}
+function routeDistance(points,position){
+ if(!coordinate(position?.latitude,position?.longitude))return NaN;
+ let nearest=Infinity;
+ for(let i=1;i<points.length;i++){
+  const a=points[i-1],b=points[i],ab=distanceMeters(a,b),ap=distanceMeters(a,position),bp=distanceMeters(b,position);
+  if(!Number.isFinite(ab)||ab===0)continue;
+  const theta=bearing(a,position)-bearing(a,b),delta=ap/EARTH;
+  const along=Math.atan2(Math.sin(delta)*Math.cos(theta),Math.cos(delta))*EARTH;
+  const cross=Math.abs(Math.asin(Math.max(-1,Math.min(1,Math.sin(delta)*Math.sin(theta))))*EARTH);
+  nearest=Math.min(nearest,along<=0||along>=ab?Math.min(ap,bp):cross);
+ }
+ return nearest;
+}
+function evaluateRoute(rule,previous,position,now=Date.now()){
+ const valid=validateRoute(rule?.points,rule?.widthMeters);
+ if(!valid)throw Error('Invalid route corridor');
+ const dist=routeDistance(valid.points,position);
+ const margin=Math.min(50,Math.max(10,valid.widthMeters*.05));
+ const observed=!Number.isFinite(dist)?null:dist<=valid.widthMeters-margin?'inside':dist>=valid.widthMeters+margin?'outside':null;
+ return advance(previous,observed,timestamp(position?.recordedAt),now,{initial:'outside',events:{outside:'route_deviation',inside:'route_restored'}});
+}
+module.exports={validateRoute,routeDistance,evaluateRoute,distanceMeters,evaluateGeofence,evaluateScheduledGeofence,validateSchedule,scheduleWindow,evaluateSpeed,evaluateIo,evaluateVoltage};

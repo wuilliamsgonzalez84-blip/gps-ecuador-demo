@@ -1,0 +1,86 @@
+name: GPS Ecuador - disponibilidad proveedores solo lectura
+on:
+  workflow_dispatch:
+  push:
+    branches: [mejoras/continuacion-v027]
+    paths: ['.github/workflows/readiness-v027.yml']
+permissions:
+  contents: read
+jobs:
+  app-inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Comprobar configuración sin revelar valores
+        env:
+          SSH_KEY: ${{ secrets.GPS_VULTR_SSH_KEY }}
+          FIREBASE_APP_ID: ${{ vars.GPS_FIREBASE_APP_ID }}
+          FIREBASE_SENDER_ID: ${{ vars.GPS_FIREBASE_SENDER_ID }}
+          FIREBASE_API_KEY: ${{ vars.GPS_FIREBASE_API_KEY }}
+          FIREBASE_PROJECT_ID: ${{ vars.GPS_FIREBASE_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          export KEY_PATH="$key"
+          python3 - <<'PY'
+          import os, re, base64
+          from pathlib import Path
+          raw = os.environ["SSH_KEY"].strip().lstrip("\ufeff")
+          raw = raw.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\r", "")
+          if not raw: raise SystemExit("Falta el secreto SSH existente")
+          if raw[:1] in ("'", '"') and raw[-1:] == raw[:1]:
+              raw = raw[1:-1].strip()
+          if "-----BEGIN " not in raw:
+              raw = base64.b64decode(re.sub(r"\s+", "", raw), validate=True).decode("ascii")
+          m = re.fullmatch(r"\s*-----BEGIN (OPENSSH PRIVATE KEY|RSA PRIVATE KEY|EC PRIVATE KEY|PRIVATE KEY)-----\s*(.*?)\s*-----END \1-----\s*", raw, re.S)
+          if not m: raise SystemExit("Formato de clave no admitido")
+          kind, body = m.groups()
+          body = re.sub(r"\s+", "", body)
+          base64.b64decode(body, validate=True)
+          Path(os.environ["KEY_PATH"]).write_text("-----BEGIN "+kind+"-----\n"+"\n".join(body[i:i+64] for i in range(0,len(body),64))+"\n-----END "+kind+"-----\n")
+          PY
+          ssh-keygen -y -P '' -f "$key" >/dev/null
+          hostfile=$(mktemp)
+          trap 'rm -f "$key" "$hostfile"' EXIT
+          ssh-keyscan -T 10 -t ed25519 64.176.222.144 2>/dev/null > "$hostfile"
+          test -s "$hostfile"
+          actual=$(ssh-keygen -lf "$hostfile" -E sha256 | awk '{print $2}')
+          test "$actual" = 'SHA256:WUWpEGhaFCAhwUPo70AUTMGx3QpcYWvWxAiuf7C+17I' || { echo 'Huella no coincide; acceso cancelado'; exit 1; }
+          if [ -n "$FIREBASE_APP_ID" ] && [ -n "$FIREBASE_SENDER_ID" ] && [ -n "$FIREBASE_API_KEY" ] && [ -n "$FIREBASE_PROJECT_ID" ]; then echo 'FIREBASE_ANDROID_CONFIG=present'; else echo 'FIREBASE_ANDROID_CONFIG=missing'; fi
+          curl --fail --silent --show-error --max-time 15 https://api.gpsecuadorpro.com/api/health | python3 -c 'import sys,json; assert json.load(sys.stdin).get("status")=="ok"; print("HTTPS_API=ok")'
+          ssh -i "$key" -o UserKnownHostsFile="$hostfile" -o StrictHostKeyChecking=yes -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=12 root@64.176.222.144 'python3 -' <<'PY'
+          from pathlib import Path
+          import os, subprocess, stat
+          base=Path("/etc/gps-ecuador")
+          def vars_in(filename):
+              path=base/filename
+              if not path.is_file(): return {}
+              # Only parse assignments; never evaluate shell expressions or print values.
+              result={}
+              for line in path.read_text().splitlines():
+                  line=line.strip()
+                  if not line or line.startswith("#") or "=" not in line: continue
+                  name,value=line.split("=",1)
+                  result[name.strip()]=value.strip().strip('"').strip("'")
+              return result
+          def report(name, ready): print(name+"="+("present" if ready else "missing"))
+          email=vars_in("recovery-email.env")
+          report("RECOVERY_EMAIL_CONFIG", bool(email.get("RECOVERY_EMAIL_FROM") and email.get("RECOVERY_EMAIL_API_KEY")))
+          push=vars_in("push.env")
+          service_file=push.get("GPS_FCM_SERVICE_ACCOUNT_FILE")
+          service=Path(service_file) if service_file else None
+          report("FCM_SERVER_CONFIG", bool(service and service.is_file() and not stat.S_IMODE(service.stat().st_mode)&0o077))
+          billing=vars_in("billing-test.env")
+          report("STRIPE_SANDBOX_CONFIG", bool(billing.get("GPS_STRIPE_TEST_KEY","").startswith(("sk_test_","rk_test_")) and billing.get("GPS_STRIPE_TEST_WEBHOOK_SECRET")))
+          mfa=vars_in("mfa.env")
+          report("MFA_SERVER_CONFIG", bool(mfa.get("GPS_MFA_KEY")))
+          for name in ["postgresql","gps-customer-api","gps-teltonika"]:
+              status=subprocess.run(["systemctl","is-active","--quiet",name],check=False).returncode
+              print(name+"="+("active" if status==0 else "not-active"))
+          print("READ_ONLY_PREFLIGHT_OK (presence only, not end-to-end delivery)")
+          PY

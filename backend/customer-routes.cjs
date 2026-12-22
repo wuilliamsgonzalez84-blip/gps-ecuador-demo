@@ -2,12 +2,15 @@
 const express=require('express');
 const crypto=require('node:crypto');
 const path=require('node:path');
+const {mountOperationsRoutes}=require('./operations-routes.cjs');
 const {mountAlertRoutes}=require('./alert-routes.cjs');
 const {mountVehicleServiceRoutes}=require('./vehicle-service-routes.cjs');
 const {mountSetupRoute,mountCommercialRoutes}=require('./commercial-routes.cjs');
 const {mountPublicShareRoutes,mountPrivateShareRoutes}=require('./share-routes.cjs');
 const {mountRecoveryRoutes}=require('./recovery-routes.cjs');
 const {mountPushRoutes}=require('./push-routes.cjs');
+const {loginWithMfa,mountMfaRoutes}=require('./mfa-routes.cjs');
+const {keyFromEnv}=require('./lib/mfa.cjs');
 const {mountFleetAccessRoutes}=require('./fleet-access-routes.cjs');
 const {stripeTestProvider,mountBillingPublic,mountBillingPrivate}=require('./billing-routes.cjs');
 const {promisify}=require('node:util');
@@ -16,6 +19,7 @@ const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
 async function verify(password,stored){const [salt,expected]=String(stored).split(':');if(!salt||!expected||!/^[a-f0-9]{128}$/.test(expected))return false;const actual=await scrypt(password,Buffer.from(salt,'hex'),64);return crypto.timingSafeEqual(actual,Buffer.from(expected,'hex'))}
 function createCustomerRoutes(db,options={}){
   const router=express.Router();
+  const mfaKey=options.mfaKey===undefined?keyFromEnv():options.mfaKey;
   router.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('X-Content-Type-Options','nosniff');next()});
   router.get('/portal',(_req,res)=>{
     res.set({'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','X-Robots-Tag':'noindex, nofollow','Permissions-Policy':'geolocation=(), camera=(), microphone=()'});
@@ -30,14 +34,11 @@ function createCustomerRoutes(db,options={}){
   mountRecoveryRoutes(router,db,options.recoveryMailer);
   mountPublicShareRoutes(router,db);
   router.post('/login',express.json({limit:'4kb'}),async(req,res)=>{
-    const {email,password}=req.body||{};
-    if(typeof email!=='string'||email.length>254||typeof password!=='string'||password.length>1024)return res.status(400).json({error:'Invalid credentials'});
+    const {email,password,secondFactor}=req.body||{};
+    if(typeof email!=='string'||email.length>254||typeof password!=='string'||password.length>1024||(secondFactor!==undefined&&(typeof secondFactor!=='string'||secondFactor.length>40)))return res.status(400).json({error:'Invalid credentials'});
     try{
-      const r=await db.query('SELECT id,password_hash,role FROM customer_accounts WHERE email=$1 AND active=true',[email.trim().toLowerCase()]);
-      if(!r.rows.length||!await verify(password,r.rows[0].password_hash))return res.status(401).json({error:'Invalid credentials'});
-      const token=crypto.randomBytes(32).toString('hex');
-      await db.query("INSERT INTO customer_sessions(customer_id,token_hash,expires_at) VALUES($1,$2,now()+interval '7 days')",[r.rows[0].id,hash(token)]);
-      return res.json({token,expiresInSeconds:604800,role:r.rows[0].role});
+      const result=await loginWithMfa(db,{email,password,secondFactor},verify,mfaKey);
+      return res.status(result.status).json(result.body);
     }catch(e){console.error('Customer login error',e.code||e.message);return res.status(503).json({error:'Service unavailable'})}
   });
   async function auth(req,res,next){
@@ -50,11 +51,13 @@ function createCustomerRoutes(db,options={}){
     }catch(e){console.error('Session lookup error',e.code||e.message);res.status(503).json({error:'Service unavailable'})}
   }
   router.use(auth);
+  mountMfaRoutes(router,db,verify,mfaKey);
   mountPrivateShareRoutes(router,db);
   mountPushRoutes(router,db,options.pushEnabled===true);
   mountFleetAccessRoutes(router,db);
   mountBillingPrivate(router,db,billing);
   mountAlertRoutes(router,db);
+  mountOperationsRoutes(router,db);
   mountVehicleServiceRoutes(router,db);
   mountCommercialRoutes(router,db);
   router.get('/me',(req,res)=>res.json({role:req.customerRole}));

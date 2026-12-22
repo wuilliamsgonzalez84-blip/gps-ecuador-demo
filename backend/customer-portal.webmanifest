@@ -6,6 +6,7 @@
   "start_url": "/api/customer/portal",
   "scope": "/api/customer/",
   "display": "standalone",
+  "description": "Consulta privada de vehículos autorizados; requiere conexión.",
   "background_color": "#f2f6fc",
   "theme_color": "#102c59",
   "icons": [{"src": "/api/customer/portal-icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}]

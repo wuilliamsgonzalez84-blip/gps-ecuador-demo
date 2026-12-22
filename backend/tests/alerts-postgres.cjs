@@ -26,6 +26,7 @@ async function main(){
    GRANT SELECT ON customer_sessions,customer_accounts,customer_vehicle_access,positions,vehicles TO gps_customer;
    GRANT INSERT(email,password_hash) ON customer_accounts TO gps_customer;
    GRANT UPDATE(active,password_hash) ON customer_accounts TO gps_customer;
+   GRANT SELECT,INSERT,UPDATE,DELETE ON customer_mfa TO gps_customer;
    GRANT INSERT ON customer_sessions TO gps_customer;
    GRANT UPDATE(revoked_at) ON customer_sessions TO gps_customer;
    GRANT SELECT,INSERT,UPDATE ON customer_setup_tokens TO gps_customer;
@@ -37,7 +38,7 @@ async function main(){
    GRANT UPDATE(display_name,map_icon) ON customer_vehicle_access TO gps_customer;
    GRANT SELECT,INSERT,DELETE ON public.vehicle_location_shares TO gps_customer;
    GRANT USAGE,SELECT ON SEQUENCE public.vehicle_location_shares_id_seq TO gps_customer;
-   GRANT SELECT(id,vehicle_id,imei,active) ON devices TO gps_customer;
+   GRANT SELECT(id,vehicle_id,imei,active,last_fresh_fix_at,last_fresh_report_at,last_fresh_vehicle_id) ON devices TO gps_customer;
    GRANT INSERT(vehicle_id,imei,active) ON devices TO gps_customer;
    GRANT UPDATE(active,last_fresh_fix_at,last_fresh_report_at,last_fresh_vehicle_id) ON devices TO gps_customer;
    GRANT SELECT,INSERT,DELETE ON customer_fleets,fleet_vehicles TO gps_customer;
@@ -398,6 +399,32 @@ async function main(){
  assert.equal((await request('/admin/customers/'+cid+'/status',2,'PUT',{active:false})).status,200);
  assert.equal((await request('/service-plan',4)).status,401);
  assert.ok((await request('/admin/audit',2)).body.events.length>=8);
+ // Four operations improvements: account isolation, speed summary, real route persistence and GPS diagnosis.
+ const opVehicle=Number(vehicles[1].id);
+ const control=await request('/operations/overview',1);assert.equal(control.status,200);
+ assert.deepEqual(control.body.vehicles.map(v=>v.vehicleId),[opVehicle]);
+ assert.equal(control.body.vehicles[0].gpsState,'not_registered');assert(!('imei' in control.body.vehicles[0]));
+ assert.equal((await request('/operations/overview',null)).status,401);
+ const driveUrl='/operations/driving?vehicleId='+opVehicle+'&days=1&limit=100';
+ assert.equal((await request(driveUrl,0)).status,404);
+ for(let i=0;i<6;i++)await root.query('INSERT INTO positions(vehicle_id,latitude,longitude,recorded_at,speed_kmh) VALUES($1,0,0,$2,$3)',[opVehicle,new Date(Date.now()-30000+i*2000),i<3?60:120]);
+ const drive=(await request(driveUrl,1)).body;assert.equal(drive.speedSamples,6);assert.equal(drive.withinLimitPercent,50);
+ const corridor={vehicleId:opVehicle,name:'Corridor fixture',kind:'route',enabled:true,routePoints:[{latitude:0,longitude:0},{latitude:0,longitude:.01}],routeWidthMeters:300};
+ assert.equal((await request('/alert-rules',0,'POST',corridor)).status,403);
+ const routeAdded=await request('/alert-rules',1,'POST',corridor);assert.equal(routeAdded.status,201);
+ assert.equal((await request('/alert-rules/'+routeAdded.body.id,0,'PUT',corridor)).status,404);
+ const routeNow=Date.now()+2000;
+ const conn=await receiver.connect();
+ try{
+  await conn.query('BEGIN');
+  for(let i=0;i<4;i++)await evaluateVehicleAlerts(conn,opVehicle,{latitude:.005,longitude:.005,recordedAt:new Date(routeNow+i*1000)},routeNow+i*1000);
+  await conn.query('COMMIT');
+ }catch(e){await conn.query('ROLLBACK');throw e;}finally{conn.release();}
+ const routeEvents=(await request('/alerts',1)).body.alerts.filter(x=>x.kind==='route_deviation');
+ assert.equal(routeEvents.length,1);
+ assert.equal((await request('/alerts',0)).body.alerts.filter(x=>x.kind==='route_deviation').length,0);
+ assert.equal((await request('/alert-rules/'+routeAdded.body.id,1,'PUT',{...corridor,enabled:false})).status,200);
+ assert.equal((await request('/alert-rules/'+routeAdded.body.id,1,'DELETE')).status,204);
  // Ensure the receiver cannot access password hash.
  await assert.rejects(receiver.query('SELECT password_hash FROM customer_accounts'),e=>e.code==='42501');
  console.log('REAL_POSTGRES_ALERTS_ISOLATION_OK');
