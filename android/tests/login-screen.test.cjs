@@ -29,7 +29,7 @@ test('the dashboard is attached only after successful API authentication, and lo
   const success=main.slice(main.indexOf('val token = api.login(mail, secret, secondFactor)'),main.indexOf('} catch (e: Exception) {\n                    // A token'));
   assert.match(success,/api\.role\(token\)/);
   assert.match(success,/!loginGate\.complete\(attempt, true\)/);
-  assert.match(success,/customerToken = token[\s\S]*showPrivateDashboard\(privateScroll\)/);
+  assert.match(success,/customerToken = token[\s\S]*showPrivateDashboard\(privateDashboard\)/);
   assert.match(success,/adminButton\.visibility = if \(role == "admin"\)/);
   assert.match(main,/private fun showPrivateDashboard\([^)]*\) \{\s*check\(customerToken != null\)\s*setContentView\(dashboard\)/);
   const logout=main.slice(main.indexOf('fun signOut()'),main.indexOf('account.addView(Button(this).apply { text = tr("Cerrar sesión privada")'));
@@ -71,4 +71,9 @@ test('public launch prices are in cents, clearly per vehicle and informational',
   assert.match(catalog,/Desde 5 vehículos/);
   assert.match(catalog,/Equipo GPS e instalación se cotizan por separado/);
   assert.match(catalog,/No se realiza ningún cobro/);
+});
+
+test('the two personal plan buttons explicitly specify one vehicle',()=>{
+  const catalog=read('java/ec/gpsecuador/mobile/LaunchPlans.kt');
+  assert.equal((catalog.match(/mes · 1 vehículo/g)||[]).length, 2);
 });

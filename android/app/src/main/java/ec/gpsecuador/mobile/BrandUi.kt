@@ -87,6 +87,38 @@ internal object BrandUi {
         return banner
     }
 
+    /** Fixed private top bar: the original logo, current page and one obvious action.
+     * On narrow displays and accessibility text sizes, stack the title and action. */
+    fun navigationBar(c: Context, title: TextView, menu: Button): LinearLayout {
+        val config = c.resources.configuration
+        val stacked = config.screenWidthDp < 340 || config.fontScale >= 1.4f
+        val bar = LinearLayout(c).apply {
+            orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = shape(c, card(c), 0, border(c))
+            setPadding(dp(c, 12), dp(c, 6), dp(c, 12), dp(c, 6))
+        }
+        val brand = LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        brand.addView(ImageView(c).apply {
+            setImageResource(R.drawable.gps_original_logo)
+            background = shape(c, navy(c), 10)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(c, 40), dp(c, 40)).apply { marginEnd = dp(c, 8) })
+        title.textSize = 19f
+        title.setTextColor(text(c))
+        title.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        title.markHeading()
+        brand.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        bar.addView(brand, if (stacked) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(c, 8) })
+        bar.addView(menu, LinearLayout.LayoutParams(if (stacked) -1 else -2, -2))
+        action(menu, Action.BLUE)
+        return bar
+    }
+
     /** Card with a real section heading; the root controls spacing and scrolling. */
     fun section(root: LinearLayout, title: String): LinearLayout {
         val c = root.context

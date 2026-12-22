@@ -9,8 +9,8 @@ internal enum class LaunchPlans(val displayName: String, val cents: Int) {
     private fun price() = java.lang.String.format(java.util.Locale.US, "$%.2f", cents / 100.0)
 
     fun label(): String = when (this) {
-        ESSENTIAL -> bi("$displayName · ${price()}/mes\nMapa e historial", "$displayName · ${price()}/mo\nMap and history")
-        SENTINEL -> bi("$displayName · ${price()}/mes\nGeocercas y alertas avanzadas", "$displayName · ${price()}/mo\nGeofences and advanced alerts")
+        ESSENTIAL -> bi("$displayName · ${price()}/mes · 1 vehículo\nMapa e historial", "$displayName · ${price()}/mo · 1 vehicle\nMap and history")
+        SENTINEL -> bi("$displayName · ${price()}/mes · 1 vehículo\nGeocercas y alertas avanzadas", "$displayName · ${price()}/mo · 1 vehicle\nGeofences and advanced alerts")
         FLEET -> bi("$displayName · ${price()}/vehículo/mes\nDesde 5 vehículos", "$displayName · ${price()}/vehicle/mo\nFrom 5 vehicles")
     }
 

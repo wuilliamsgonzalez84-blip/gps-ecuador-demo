@@ -72,9 +72,9 @@ class MainActivity : Activity() {
             val pad = BrandUi.dp(this@MainActivity, 16)
             setPadding(pad, pad, pad, pad)
         }
-        root.addView(BrandUi.header(this, "GPS Ecuador", bi("Rastreo vehicular privado", "Private vehicle tracking")))
+        val navigationTitle = TextView(this)
         val navigationButton = Button(this).apply { text = bi("☰ Menú", "☰ Menu") }
-        root.addView(navigationButton)
+        val navigationBar = BrandUi.navigationBar(this, navigationTitle, navigationButton)
         val homePanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(homePanel)
         val selectionPanel = BrandUi.section(root, bi("Selecciona tu vehículo", "Select your vehicle"))
@@ -165,7 +165,7 @@ class MainActivity : Activity() {
         }
         lateinit var mapButton: Button
         customerStatus = TextView(this).apply { text = tr("Sin sesión iniciada"); accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE }
-        root.addView(customerStatus, 2, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = BrandUi.dp(this@MainActivity, 8) })
+        root.addView(customerStatus, 0, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = BrandUi.dp(this@MainActivity, 8) })
         BrandUi.status(customerStatus)
         val adminButton = Button(this).apply {
             text = tr("Panel de administrador")
@@ -194,11 +194,18 @@ class MainActivity : Activity() {
 
         val privateScroll = android.widget.ScrollView(this).apply {
             isFillViewport = true
-            setBackgroundColor(BrandUi.navy(this@MainActivity))
+            setBackgroundColor(BrandUi.page(this@MainActivity))
             addView(root)
+        }
+        // The top bar belongs to the authenticated screen, not to the scrolling page.
+        val privateDashboard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(BrandUi.page(this@MainActivity))
+            addView(navigationBar, LinearLayout.LayoutParams(-1, -2))
+            addView(privateScroll, LinearLayout.LayoutParams(-1, 0, 1f))
             protectSystemBars()
         }
-        val navigation = DashboardNavigation(this, privateScroll, navigationButton, mapOf(
+        val navigation = DashboardNavigation(this, privateScroll, navigationButton, navigationTitle, mapOf(
             DashboardPage.HOME to listOf(homePanel),
             DashboardPage.MENU to listOf(account, settingsPanel),
             DashboardPage.VEHICLES to listOf(selectionPanel, vehiclesPanel),
@@ -247,7 +254,7 @@ class MainActivity : Activity() {
                         login.clear()
                         history.text = LocationHistory.summary(this@MainActivity)
                         navigation.show(DashboardPage.HOME)
-                        showPrivateDashboard(privateScroll)
+                        showPrivateDashboard(privateDashboard)
                         customerStatus.text = bi("Sesión iniciada. Vehículos autorizados: ${vehicles?.length() ?: 0}. Posiciones disponibles: ${positions?.length() ?: 0}.","Signed in. Authorized vehicles: ${vehicles?.length() ?: 0}. Available positions: ${positions?.length() ?: 0}.")
                     }
                 } catch (e: Exception) {
@@ -665,7 +672,7 @@ class MainActivity : Activity() {
         check(customerToken == null)
         setContentView(login.view)
     }
-    private fun showPrivateDashboard(dashboard: android.widget.ScrollView) {
+    private fun showPrivateDashboard(dashboard: android.view.View) {
         check(customerToken != null)
         setContentView(dashboard)
     }

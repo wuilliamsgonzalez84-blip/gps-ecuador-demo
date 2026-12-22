@@ -5,6 +5,7 @@ import android.os.Build
 import android.view.View
 import android.widget.Button
 import android.widget.ScrollView
+import android.widget.TextView
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 
@@ -15,6 +16,7 @@ internal class DashboardNavigation(
     private val activity: Activity,
     private val scroll: ScrollView,
     private val menu: Button,
+    private val title: TextView,
     private val pages: Map<DashboardPage, List<View>>,
     private val authenticated: () -> Boolean
 ) {
@@ -36,6 +38,14 @@ internal class DashboardNavigation(
         unregisterBack = null
         current = page
         allSections.forEach { it.visibility = if (it in visible) View.VISIBLE else View.GONE }
+        title.text = when (page) {
+            DashboardPage.HOME -> "GPS Ecuador"
+            DashboardPage.MENU -> bi("Configuración", "Settings")
+            DashboardPage.VEHICLES -> bi("Mis vehículos", "My vehicles")
+            DashboardPage.HISTORY -> bi("Historial", "History")
+            DashboardPage.PHONE -> bi("Rastreo", "Tracking")
+            DashboardPage.SERVICES -> bi("Servicios", "Services")
+        }
         menu.text = if (page == DashboardPage.HOME) bi("☰ Menú", "☰ Menu") else bi("‹ Inicio", "‹ Home")
         if (page != DashboardPage.HOME && Build.VERSION.SDK_INT >= 33) {
             unregisterBack = ModernBack.register(activity) { back() }
@@ -54,6 +64,7 @@ internal class DashboardNavigation(
         unregisterBack?.invoke()
         unregisterBack = null
         current = null
+        title.text = ""
         allSections.forEach { it.visibility = View.GONE }
     }
 
