@@ -6,19 +6,20 @@ const source=path.join(__dirname,'../app/src/main');
 const read=p=>fs.readFileSync(path.join(source,p),'utf8');
 const login=read('java/ec/gpsecuador/mobile/LoginScreen.kt');
 const main=read('java/ec/gpsecuador/mobile/MainActivity.kt');
+const plans=read('java/ec/gpsecuador/mobile/PublicPlansScreen.kt');
 test('public screen has original branding, credentials, submit, account recovery and public plans',()=>{
   assert.match(login,/R\.drawable\.gps_original_logo/);
   assert.match(login,/text = "GPS Ecuador"/);
   assert.equal((login.match(/= EditText\(activity\)/g)||[]).length,3);
   assert.match(login,/val secondFactor = EditText\(activity\)[\s\S]*?visibility = View\.GONE/);
-  assert.equal((login.match(/= Button\(activity\)/g)||[]).length,2);
+  assert.equal((login.match(/= Button\(activity\)/g)||[]).length,3);
   assert.match(login,/val recovery = Button\(activity\)/);
   assert.match(login,/form\.addView\(submit,[^\n]+\n\s*form\.addView\(recovery,/);
   assert.match(login,/recovery\.isEnabled = !busy/);
-  assert.match(login,/val plans = LinearLayout\(activity\)/);
-  assert.match(login,/val planButtons = LaunchPlans\.entries\.associateWith/);
+  assert.match(login,/val plans = Button\(activity\)[\s\S]*?text = bi\("Planes", "Plans"\)/);
+  assert.doesNotMatch(login,/LaunchPlans|planButtons|plan\.label\(\)/);
   assert.match(login,/form\.addView\(recovery,[^\n]+\n\s*form\.addView\(plans,/);
-  assert.match(login,/planButtons\.values\.forEach \{ it\.isEnabled = !busy \}/);
+  assert.match(login,/plans\.isEnabled = !busy/);
   assert.match(login,/text = bi\("Iniciar sesión", "Sign in"\)/);
   assert.match(login,/TYPE_TEXT_VARIATION_PASSWORD/);
   assert.match(login,/fun clear\(\) \{[\s\S]*password\.text\.clear\(\)/);
@@ -56,9 +57,17 @@ test('signed-out recovery reuses the existing verified-code workflow and prevent
 });
 
 test('public plan inquiry is directly below recovery, never reads private plan data or initiates payment',()=>{
-  const action=main.slice(main.indexOf('login.planButtons.forEach'),main.indexOf('password.setOnEditorActionListener'));
+  const action=main.slice(main.indexOf('login.plans.setOnClickListener'),main.indexOf('password.setOnEditorActionListener'));
   assert.match(action,/customerToken != null \|\| !loginButton.isEnabled/);
-  assert.match(action,/setTitle\(plan\.displayName\)/);
+  assert.match(action,/PublicPlansScreen\.show/);
+  assert.match(plans,/LaunchPlans\.entries\.forEach/);
+  assert.match(plans,/plan\.label\(\)/);
+  assert.match(plans,/plan\.benefits\(\)/);
+  assert.match(plans,/LaunchPlans\.terms\(\)/);
+  assert.match(plans,/ScrollView\(activity\)/);
+  assert.match(plans,/dialog\.dismiss\(\)/);
+  assert.match(plans,/onInquiry\(plan\)/);
+  assert.doesNotMatch(plans,/CustomerApi|BillingPanel|myPlan\(/);
   assert.match(action,/Intent.ACTION_SENDTO/);
   assert.doesNotMatch(action,/CustomerApi|service-plan|BillingPanel|myPlan\(/);
 });
@@ -73,7 +82,7 @@ test('public launch prices are in cents, clearly per vehicle and informational',
   assert.match(catalog,/No se realiza ningún cobro/);
 });
 
-test('the two personal plan buttons explicitly specify one vehicle',()=>{
+test('the two personal plans explicitly specify one vehicle',()=>{
   const catalog=read('java/ec/gpsecuador/mobile/LaunchPlans.kt');
   assert.equal((catalog.match(/mes · 1 vehículo/g)||[]).length, 2);
 });

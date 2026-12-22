@@ -297,23 +297,19 @@ class MainActivity : Activity() {
                 customerToken == null && loginButton.isEnabled && !isDestroyed && !isFinishing
             }.recoveryMenu(email.text.toString().trim())
         }
-        login.planButtons.forEach { (plan, button) ->
-            button.setOnClickListener {
-                if (customerToken != null || !loginButton.isEnabled || isDestroyed || isFinishing) return@setOnClickListener
-                android.app.AlertDialog.Builder(this@MainActivity)
-                    .setTitle(plan.displayName)
-                    .setMessage(plan.details())
-                    .setNegativeButton(bi("Cerrar", "Close"), null)
-                    .setPositiveButton(bi("Consultar plan", "Ask about plan")) { _, _ ->
-                        if (customerToken == null && loginButton.isEnabled) {
-                            val contact = "wallynconsctructiom@gmail.com" // Published GPS Ecuador support address.
-                            try {
-                                startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$contact")).apply {
-                                    putExtra(Intent.EXTRA_SUBJECT, bi("Consulta GPS Ecuador: ${plan.displayName}", "GPS Ecuador inquiry: ${plan.displayName}"))
-                                })
-                            } catch (_: Exception) { login.showMessage(bi("Escríbenos a $contact", "Contact us at $contact")) }
-                        }
-                    }.show()
+        login.plans.setOnClickListener {
+            if (customerToken != null || !loginButton.isEnabled || isDestroyed || isFinishing) return@setOnClickListener
+            PublicPlansScreen.show(this@MainActivity) { plan ->
+                if (customerToken == null && loginButton.isEnabled && !isDestroyed && !isFinishing) {
+                    val contact = "wallynconsctructiom@gmail.com" // Published GPS Ecuador support address.
+                    try {
+                        startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$contact")).apply {
+                            putExtra(Intent.EXTRA_SUBJECT, bi("Consulta GPS Ecuador: ${plan.displayName}", "GPS Ecuador inquiry: ${plan.displayName}"))
+                        })
+                    } catch (_: Exception) {
+                        android.widget.Toast.makeText(this, bi("Escríbenos a $contact", "Contact us at $contact"), android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
             }
         }
         password.setOnEditorActionListener { _, actionId, _ ->
