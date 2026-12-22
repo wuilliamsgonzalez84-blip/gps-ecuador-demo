@@ -6,7 +6,7 @@ const source=path.join(__dirname,'../app/src/main');
 const read=p=>fs.readFileSync(path.join(source,p),'utf8');
 const login=read('java/ec/gpsecuador/mobile/LoginScreen.kt');
 const main=read('java/ec/gpsecuador/mobile/MainActivity.kt');
-test('public screen has original branding, credentials, submit and account recovery',()=>{
+test('public screen has original branding, credentials, submit, account recovery and public plans',()=>{
   assert.match(login,/R\.drawable\.gps_original_logo/);
   assert.match(login,/text = "GPS Ecuador"/);
   assert.equal((login.match(/= EditText\(activity\)/g)||[]).length,3);
@@ -15,6 +15,10 @@ test('public screen has original branding, credentials, submit and account recov
   assert.match(login,/val recovery = Button\(activity\)/);
   assert.match(login,/form\.addView\(submit,[^\n]+\n\s*form\.addView\(recovery,/);
   assert.match(login,/recovery\.isEnabled = !busy/);
+  assert.match(login,/val plans = LinearLayout\(activity\)/);
+  assert.match(login,/val planButtons = LaunchPlans\.entries\.associateWith/);
+  assert.match(login,/form\.addView\(recovery,[^\n]+\n\s*form\.addView\(plans,/);
+  assert.match(login,/planButtons\.values\.forEach \{ it\.isEnabled = !busy \}/);
   assert.match(login,/text = bi\("Iniciar sesión", "Sign in"\)/);
   assert.match(login,/TYPE_TEXT_VARIATION_PASSWORD/);
   assert.match(login,/fun clear\(\) \{[\s\S]*password\.text\.clear\(\)/);
@@ -49,4 +53,22 @@ test('signed-out recovery reuses the existing verified-code workflow and prevent
   assert.match(action,/CommercialPanel\(this@MainActivity, CustomerApi\(serverUrl.text.toString\(\).trim\(\)\), null\)/);
   assert.match(action,/customerToken == null && loginButton.isEnabled/);
   assert.match(action,/\.recoveryMenu\(email.text.toString\(\).trim\(\)\)/);
+});
+
+test('public plan inquiry is directly below recovery, never reads private plan data or initiates payment',()=>{
+  const action=main.slice(main.indexOf('login.planButtons.forEach'),main.indexOf('password.setOnEditorActionListener'));
+  assert.match(action,/customerToken != null \|\| !loginButton.isEnabled/);
+  assert.match(action,/setTitle\(plan\.displayName\)/);
+  assert.match(action,/Intent.ACTION_SENDTO/);
+  assert.doesNotMatch(action,/CustomerApi|service-plan|BillingPanel|myPlan\(/);
+});
+
+test('public launch prices are in cents, clearly per vehicle and informational',()=>{
+  const catalog=read('java/ec/gpsecuador/mobile/LaunchPlans.kt');
+  assert.match(catalog,/ESSENTIAL\("Ruta Esencial", 799\)/);
+  assert.match(catalog,/SENTINEL\("Centinela 360", 1099\)/);
+  assert.match(catalog,/FLEET\("Flota Élite", 849\)/);
+  assert.match(catalog,/Desde 5 vehículos/);
+  assert.match(catalog,/Equipo GPS e instalación se cotizan por separado/);
+  assert.match(catalog,/No se realiza ningún cobro/);
 });

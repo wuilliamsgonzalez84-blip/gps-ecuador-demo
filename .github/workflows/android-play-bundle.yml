@@ -64,7 +64,7 @@ jobs:
       - name: Save signed AAB
         uses: actions/upload-artifact@v4
         with:
-          name: GPS-Ecuador-0.2.7-Play-signed-AAB
+          name: GPS-Ecuador-0.2.8-Play-signed-AAB
           path: android/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
       - name: Remove temporary private key

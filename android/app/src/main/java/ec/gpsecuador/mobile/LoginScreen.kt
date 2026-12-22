@@ -15,7 +15,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/** Public landing screen: brand, credentials and account recovery, without private controls. */
+/** Public landing screen: brand, credentials, account recovery and public plan inquiry, without private controls. */
 internal class LoginScreen(private val activity: Activity) {
     private fun dp(n: Int) = BrandUi.dp(activity, n)
     private val navy = BrandUi.navy(activity)
@@ -56,6 +56,30 @@ internal class LoginScreen(private val activity: Activity) {
         text = bi("¿Olvidaste tu contraseña? / Recuperar cuenta", "Forgot password? / Recover account")
         tag = BrandUi.Action.SECONDARY
     }
+    val planButtons = LaunchPlans.entries.associateWith { plan ->
+        Button(activity).apply {
+            text = plan.label()
+            tag = if (plan == LaunchPlans.SENTINEL) BrandUi.Action.PRIMARY else BrandUi.Action.SECONDARY
+            setAllCaps(false)
+            setSingleLine(false)
+        }
+    }
+    val plans = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(TextView(activity).apply {
+            text = bi("Planes de lanzamiento", "Launch plans")
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            markHeading()
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); bottomMargin = dp(4) })
+        planButtons.values.forEach { addView(it, LinearLayout.LayoutParams(-1, -2)) }
+        addView(TextView(activity).apply {
+            text = bi("USD por vehículo al mes. Equipo GPS e instalación aparte. Disponibilidad y condiciones por confirmar.", "USD per vehicle per month. GPS device and installation separate. Availability and terms subject to confirmation.")
+            textSize = 12f
+            setTextColor(Color.WHITE)
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+    }
     val status = TextView(activity).apply {
         textSize = 14f
         setTextColor(Color.WHITE)
@@ -92,6 +116,7 @@ internal class LoginScreen(private val activity: Activity) {
         form.addView(secondFactor, LinearLayout.LayoutParams(-1, -2))
         form.addView(submit, LinearLayout.LayoutParams(-1, -2))
         form.addView(recovery, LinearLayout.LayoutParams(-1, -2))
+        form.addView(plans, LinearLayout.LayoutParams(-1, -2))
         form.addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         BrandUi.decorate(form)
         addView(form, android.widget.FrameLayout.LayoutParams(-1, -2))
@@ -123,6 +148,7 @@ internal class LoginScreen(private val activity: Activity) {
         secondFactor.isEnabled = !busy
         submit.isEnabled = !busy
         recovery.isEnabled = !busy
+        planButtons.values.forEach { it.isEnabled = !busy }
     }
     fun clear() {
         email.text.clear()

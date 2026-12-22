@@ -163,10 +163,60 @@ internal object BrandUi {
         }
     }
 
+    data class Shortcut(val label: String, val icon: Int, val kind: Action = Action.SECONDARY, val open: () -> Unit)
+
+    /** Phone-style shortcut grid: native, scrollable, with a full-width option for large fonts. */
+    fun launcher(root: LinearLayout, shortcuts: List<Shortcut>, authenticated: () -> Boolean) {
+        val c = root.context
+        val config = c.resources.configuration
+        val columns = if (config.screenWidthDp < 320 || config.fontScale >= 1.4f) 1 else 2
+        val gap = dp(c, 10)
+        root.addView(heading(c, bi("Accesos rápidos", "Quick access"), 20f, accent(c)),
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gap })
+        shortcuts.chunked(columns).forEach { items ->
+            val row = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }
+            items.forEachIndexed { index, shortcut ->
+                val tile = Button(c).apply {
+                    text = shortcut.label
+                    tag = shortcut
+                    setOnClickListener { if (authenticated()) shortcut.open() }
+                }
+                row.addView(tile, LinearLayout.LayoutParams(0, -1, 1f).apply {
+                    if (index > 0) marginStart = gap
+                })
+            }
+            if (items.size < columns) row.addView(View(c), LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = gap })
+            root.addView(row, LinearLayout.LayoutParams(-1, -2))
+        }
+    }
+
+    private fun styleShortcut(button: Button, shortcut: Shortcut) {
+        action(button, shortcut.kind)
+        val c = button.context
+        button.minHeight = dp(c, 116)
+        button.minimumWidth = 0
+        button.minWidth = 0
+        button.textSize = 17f
+        button.setSingleLine(false)
+        button.maxLines = Int.MAX_VALUE
+        button.ellipsize = null
+        button.gravity = Gravity.CENTER
+        button.setPadding(dp(c, 8), dp(c, 14), dp(c, 8), dp(c, 14))
+        button.compoundDrawablePadding = dp(c, 10)
+        val icon = c.getDrawable(shortcut.icon)?.mutate()
+        icon?.setBounds(0, 0, dp(c, 34), dp(c, 34))
+        icon?.setTint(when (shortcut.kind) { Action.BLUE -> Color.WHITE; Action.PRIMARY -> navy(c); else -> accent(c) })
+        button.setCompoundDrawables(null, icon, null, null)
+    }
+
     /** Style existing native controls without changing their click handlers or enabled state. */
     fun decorate(view: View) {
         when (view) {
-            is Button -> action(view, (view.tag as? Action) ?: Action.SECONDARY)
+            is Button -> {
+                val shortcut = view.tag as? Shortcut
+                if (shortcut != null) styleShortcut(view, shortcut)
+                else action(view, (view.tag as? Action) ?: Action.SECONDARY)
+            }
             is EditText -> field(view)
             is ViewGroup -> for (i in 0 until view.childCount) decorate(view.getChildAt(i))
         }

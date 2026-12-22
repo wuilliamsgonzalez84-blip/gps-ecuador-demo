@@ -137,11 +137,15 @@ class AlertsPanel(
         val m=pieces[1].toIntOrNull() ?: return null
         return if(h in 0..23&&m in 0..59) h*60+m else null
     }
-    private fun rules() {
+    fun openGeofences() {
+        if (active()) rules("geofence")
+    }
+    private fun rules(kindFilter: String? = null) {
         load({ Pair(api.alertRules(token), api.vehicles(token)) }) { pair ->
             scheduleSupported=pair.first.optBoolean("scheduledGeofences")
             routeSupported=pair.first.optBoolean("routeCorridors")
             val rows = entries(pair.first.optJSONArray("rules") ?: JSONArray())
+                .filter { kindFilter == null || it.optString("kind") == kindFilter }
             val vehicles = entries(pair.second.optJSONArray("vehicles") ?: JSONArray())
             val items = rows.map { r ->
                 val setting = when (r.optString("kind")) {
@@ -156,11 +160,12 @@ class AlertsPanel(
                 }
                 bi("${r.optString("name")} · $setting\nVehículo ${r.optLong("vehicleId")} · ${if (r.optBoolean("enabled")) "Activa" else "Pausada"}","${r.optString("name")} · $setting\nVehicle ${r.optLong("vehicleId")} · ${if (r.optBoolean("enabled")) "Enabled" else "Paused"}")
             }.toTypedArray()
-            val builder = AlertDialog.Builder(activity).setTitle(tr("Mis reglas de alertas"))
-            if (rows.isEmpty()) builder.setMessage(tr("Aún no tienes reglas configuradas."))
-            else builder.setItems(items) { _, index -> ruleActions(rows[index], vehicles) }
-            builder.setPositiveButton(tr("Nueva regla")) { _, _ ->
+            val builder = AlertDialog.Builder(activity).setTitle(if (kindFilter == "geofence") bi("Mis geocercas", "My geofences") else tr("Mis reglas de alertas"))
+            if (rows.isEmpty()) builder.setMessage(if (kindFilter == "geofence") bi("Aún no tienes geocercas.", "You have no geofences yet.") else tr("Aún no tienes reglas configuradas."))
+            else builder.setItems(items) { _, index -> ruleActions(rows[index], vehicles, kindFilter) }
+            builder.setPositiveButton(if (kindFilter == "geofence") bi("Nueva geocerca", "New geofence") else tr("Nueva regla")) { _, _ ->
                 if (vehicles.isEmpty()) message(tr("Primero necesitas un vehículo autorizado."))
+                else if (kindFilter == "geofence") editRule("geofence", vehicles, null, kindFilter)
                 else AlertDialog.Builder(activity).setTitle(tr("Tipo de regla"))
                     .setItems(arrayOf(tr("Límite de velocidad"), tr("Geocerca circular"), tr("Ausencia de reportes GPS"), tr("Cambios de ignición"), tr("Vigilancia de movimiento"), tr("Posible remolque"), tr("Alimentación externa baja"), tr("Batería interna GPS baja")) + if(routeSupported) arrayOf(bi("Desviación de ruta", "Route deviation")) else emptyArray<String>()) { _, type ->
                         editRule(listOf("speed", "geofence", "signal", "ignition", "watch", "tow", "external_power", "internal_battery", "route")[type], vehicles, null)
@@ -168,17 +173,17 @@ class AlertsPanel(
             }.setNegativeButton(tr("Cerrar"), null).show()
         }
     }
-    private fun ruleActions(rule: JSONObject, vehicles: List<JSONObject>) {
+    private fun ruleActions(rule: JSONObject, vehicles: List<JSONObject>, kindFilter: String?) {
         AlertDialog.Builder(activity).setTitle(rule.optString("name"))
             .setItems(arrayOf(tr("Editar o pausar"), tr("Eliminar regla y sus alertas"))) { _, index ->
-                if (index == 0) editRule(rule.optString("kind"), vehicles, rule)
+                if (index == 0) editRule(rule.optString("kind"), vehicles, rule, kindFilter)
                 else AlertDialog.Builder(activity).setTitle(tr("¿Eliminar regla?"))
                     .setMessage(tr("También se eliminarán las alertas registradas de esta regla."))
                     .setNegativeButton(tr("Cancelar"), null)
                     .setPositiveButton(tr("Eliminar")) { _, _ ->
-                        load({ api.deleteAlertRule(token, rule.getLong("id")) }) { rules() }
+                        load({ api.deleteAlertRule(token, rule.getLong("id")) }) { rules(kindFilter) }
                     }.show()
-            }.setNegativeButton(tr("Volver")) { _, _ -> rules() }.show()
+            }.setNegativeButton(tr("Volver")) { _, _ -> rules(kindFilter) }.show()
     }
     private fun chooseZoneCenter(
         existingLat: Double?, existingLon: Double?, vehicle: Long, radius: Int,
@@ -281,7 +286,7 @@ class AlertsPanel(
         dialog.show()
         web.loadDataWithBaseURL("https://unpkg.com/", page, "text/html", "UTF-8", null)
     }
-    private fun editRule(kind: String, vehicles: List<JSONObject>, previous: JSONObject?) {
+    private fun editRule(kind: String, vehicles: List<JSONObject>, previous: JSONObject?, kindFilter: String? = null) {
         if (!active()) return
         if (kind !in listOf("speed", "geofence", "signal", "ignition", "watch", "tow", "external_power", "internal_battery", "route")) { message(tr("Tipo de regla no compatible")); return }
         val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(36, 16, 36, 16) }
@@ -437,7 +442,7 @@ class AlertsPanel(
                     }
                 }
                 dialog.dismiss()
-                load({ api.saveAlertRule(token, json, previous?.optLong("id")) }) { rules() }
+                load({ api.saveAlertRule(token, json, previous?.optLong("id")) }) { rules(kindFilter) }
             }
         }
         dialog.show()
