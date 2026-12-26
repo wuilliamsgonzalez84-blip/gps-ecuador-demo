@@ -56,7 +56,7 @@ test('signed-out recovery reuses the existing verified-code workflow and prevent
   assert.match(action,/\.recoveryMenu\(email.text.toString\(\).trim\(\)\)/);
 });
 
-test('public plan inquiry is directly below recovery, never reads private plan data or initiates payment',()=>{
+test('public plan selection is directly below recovery, never reads private plan data or initiates payment',()=>{
   const action=main.slice(main.indexOf('login.plans.setOnClickListener'),main.indexOf('password.setOnEditorActionListener'));
   assert.match(action,/customerToken != null \|\| !loginButton.isEnabled/);
   assert.match(action,/PublicPlansScreen\.show/);
@@ -68,7 +68,8 @@ test('public plan inquiry is directly below recovery, never reads private plan d
   assert.match(plans,/dialog\.dismiss\(\)/);
   assert.match(plans,/onInquiry\(plan\)/);
   assert.doesNotMatch(plans,/CustomerApi|BillingPanel|myPlan\(/);
-  assert.match(action,/Intent.ACTION_SENDTO/);
+  assert.match(action,/Inicia sesión con tu cuenta comercial individual/);
+  assert.doesNotMatch(action,/Intent\.ACTION_SENDTO|checkout\.stripe\.com/);
   assert.doesNotMatch(action,/CustomerApi|service-plan|BillingPanel|myPlan\(/);
 });
 
