@@ -43,6 +43,7 @@ async function main(){
    GRANT UPDATE(active,last_fresh_fix_at,last_fresh_report_at,last_fresh_vehicle_id) ON devices TO gps_customer;
    GRANT SELECT,INSERT,DELETE ON customer_fleets,fleet_vehicles TO gps_customer;
    GRANT SELECT,INSERT,UPDATE,DELETE ON public.fleet_members TO gps_customer;
+   GRANT SELECT,INSERT,UPDATE ON public.paid_plan_accounts,public.paid_plan_orders TO gps_customer;
    GRANT SELECT,INSERT,UPDATE ON public.stripe_test_checkout,public.stripe_test_events,public.stripe_test_invoices TO gps_customer;
    GRANT SELECT,INSERT,UPDATE ON customer_service_plans TO gps_customer;
    GRANT USAGE,SELECT ON SEQUENCE customer_accounts_id_seq,customer_sessions_id_seq,vehicles_id_seq,devices_id_seq,admin_audit_id_seq,customer_fleets_id_seq TO gps_customer;
@@ -59,6 +60,8 @@ async function main(){
    GRANT SELECT ON devices TO gps_receiver;
    GRANT UPDATE(last_fresh_fix_at,last_fresh_report_at,last_fresh_vehicle_id) ON devices TO gps_receiver;
    GRANT SELECT ON vehicle_alert_rules TO gps_receiver;
+   GRANT SELECT(customer_id,managed_access) ON public.paid_plan_accounts TO gps_receiver;
+   GRANT SELECT(customer_id,plan_id,status,verified_at,renewal_at) ON public.paid_plan_orders TO gps_receiver;
    GRANT UPDATE(state) ON vehicle_alert_rules TO gps_receiver;
    GRANT INSERT ON vehicle_alert_events TO gps_receiver;
    GRANT SELECT(rule_id,kind,recorded_at) ON vehicle_alert_events TO gps_receiver;
@@ -74,7 +77,7 @@ async function main(){
  const owner=(await root.query("INSERT INTO customer_accounts(email,password_hash,role) VALUES('admin@example.test','unused','admin') RETURNING id")).rows[0].id;
  const ownerToken=crypto.randomBytes(32).toString('hex');tokens.push(ownerToken);
  await root.query("INSERT INTO customer_sessions(customer_id,token_hash,expires_at) VALUES($1,$2,now()+interval '1 hour')",[owner,crypto.createHash('sha256').update(ownerToken).digest('hex')]);
- const outbox=[];const app=express();app.use('/api/customer',routes(customer,{recoveryMailer:async message=>{outbox.push(message);},pushEnabled:true,billingProvider:{
+ const outbox=[];const app=express();app.use('/api/customer',routes(customer,{signupEnabled:true,recoveryMailer:async message=>{outbox.push(message);},pushEnabled:true,billingProvider:{
   secret:'whsec_fixture',
   create:async({attempt,amount})=>({livemode:false,id:'cs_test_'+attempt,url:'https://checkout.stripe.com/c/pay/cs_test_'+attempt,amount_total:amount}),
   cancel:async id=>({livemode:false,id,status:'canceled'})
@@ -425,6 +428,54 @@ async function main(){
  assert.equal((await request('/alerts',0)).body.alerts.filter(x=>x.kind==='route_deviation').length,0);
  assert.equal((await request('/alert-rules/'+routeAdded.body.id,1,'PUT',{...corridor,enabled:false})).status,200);
  assert.equal((await request('/alert-rules/'+routeAdded.body.id,1,'DELETE')).status,204);
+ // Commercial self-registration and paid entitlements. All payments are simulated by
+ // explicitly setting fixture rows in the disposable database; no provider calls.
+ const signupAddress='commercial-fixture@example.test', signupPassword='Commercial-fixture-password-2026';
+ const mailCount=outbox.length;
+ assert.equal((await request('/signup/status',null)).body.available,true);
+ assert.equal((await request('/signup',null,'POST',{email:signupAddress})).status,400);
+ const signupResult=await request('/signup',null,'POST',{email:signupAddress,consent:true});
+ assert.equal(signupResult.status,202);assert.deepEqual(signupResult.body,{accepted:true});
+ assert.deepEqual((await request('/signup',null,'POST',{email:'one@example.test',consent:true})).body,signupResult.body);
+ for(let i=0;i<100&&outbox.length===mailCount;i++)await new Promise(resolve=>setTimeout(resolve,20));
+ assert.equal(outbox.length,mailCount+1);assert.equal(outbox[mailCount].kind,'signup');
+ assert.equal(outbox[mailCount].to,signupAddress);
+ const managed=(await root.query('SELECT a.id,p.managed_access FROM customer_accounts a JOIN paid_plan_accounts p ON p.customer_id=a.id WHERE a.email=$1',[signupAddress])).rows[0];
+ assert.equal(managed.managed_access,true);
+ assert.equal((await root.query('SELECT count(*)::int AS n FROM paid_plan_accounts WHERE customer_id=$1',[accounts[0].id])).rows[0].n,0);
+ assert.equal((await request('/login',null,'POST',{email:signupAddress,password:signupPassword})).status,401);
+ assert.equal((await request('/setup-password',null,'POST',{code:outbox[mailCount].code,password:signupPassword})).status,204);
+ assert.equal((await request('/setup-password',null,'POST',{code:outbox[mailCount].code,password:signupPassword})).status,400);
+ const managedLogin=await request('/login',null,'POST',{email:signupAddress,password:signupPassword});
+ assert.equal(managedLogin.status,200);const mi=tokens.length;tokens.push(managedLogin.body.token);
+ const assignPath='/admin/customers/'+managed.id+'/vehicles/';
+ assert.equal((await request('/entitlements',mi)).body.active,false);
+ assert.equal((await request('/positions',mi)).status,403);
+ assert.equal((await request(assignPath+vehicles[0].id,2,'PUT')).status,409);
+ const orderId=crypto.randomBytes(24).toString('hex');
+ await root.query("INSERT INTO paid_plan_orders(id,customer_id,plan_id,provider,amount_cents,vehicles,status,renewal_at) VALUES($1,$2,'ruta_esencial','stripe',799,1,'active',now()+interval '30 days')",[orderId,managed.id]);
+ assert.equal((await request('/positions',mi)).status,403); // active without verification is not enough
+ await root.query('UPDATE paid_plan_orders SET verified_at=now() WHERE id=$1',[orderId]);
+ assert.equal((await request('/entitlements',mi)).body.vehicleLimit,1);
+ assert.equal((await request(assignPath+vehicles[0].id,2,'PUT')).status,200);
+ assert.equal((await request(assignPath+vehicles[0].id,2,'PUT')).status,200);
+ assert.equal((await request(assignPath+vehicles[1].id,2,'PUT')).status,409);
+ assert.equal((await request('/positions',mi)).status,200);
+ assert.equal((await request('/alert-rules',mi)).status,403);
+ assert.equal((await request('/maintenance',mi)).status,403);
+ await root.query("UPDATE paid_plan_orders SET plan_id='centinela_360',amount_cents=1099 WHERE id=$1",[orderId]);
+ assert.equal((await request('/alert-rules',mi)).status,200);
+ assert.equal((await request('/maintenance',mi)).status,403);
+ await root.query("UPDATE paid_plan_orders SET plan_id='flota_elite_5',amount_cents=4245,vehicles=5 WHERE id=$1",[orderId]);
+ assert.equal((await request(assignPath+vehicles[1].id,2,'PUT')).status,200);
+ assert.equal((await request('/maintenance',mi)).status,200);
+ assert.equal((await request('/admin/commercial-accounts',mi)).status,403);
+ assert.equal((await request('/admin/commercial-accounts',2)).body.accounts.find(a=>a.customerId===Number(managed.id)).assigned,2);
+ await root.query("UPDATE paid_plan_orders SET renewal_at=now()-interval '1 second' WHERE id=$1",[orderId]);
+ assert.equal((await request('/positions',mi)).status,403);
+ assert.equal((await request('/support/tickets',mi)).status,200);
+ assert.equal((await request('/positions',0)).status,200); // old tester unaffected
+ await assert.rejects(receiver.query('SELECT play_token_cipher FROM paid_plan_orders'),e=>e.code==='42501');
  // Ensure the receiver cannot access password hash.
  await assert.rejects(receiver.query('SELECT password_hash FROM customer_accounts'),e=>e.code==='42501');
  console.log('REAL_POSTGRES_ALERTS_ISOLATION_OK');

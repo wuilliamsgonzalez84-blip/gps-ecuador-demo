@@ -74,9 +74,9 @@ rollback(){
   exit "$rc"
 }
 trap rollback EXIT
-install -m 644 "$src/package.json" "$src/package-lock.json" "$src/"customer-server.cjs "$src/"customer-routes.cjs "$src/"alert-routes.cjs "$src/"operations-routes.cjs "$src/"vehicle-service-routes.cjs "$src/"commercial-routes.cjs "$src/"share-routes.cjs "$src/"recovery-routes.cjs "$src/"push-routes.cjs "$src/"fleet-access-routes.cjs "$src/"billing-routes.cjs "$src/"mfa-routes.cjs "$stage/"
+install -m 644 "$src/package.json" "$src/package-lock.json" "$src/"customer-server.cjs "$src/"customer-routes.cjs "$src/"alert-routes.cjs "$src/"operations-routes.cjs "$src/"vehicle-service-routes.cjs "$src/"commercial-routes.cjs "$src/"share-routes.cjs "$src/"recovery-routes.cjs "$src/"push-routes.cjs "$src/"fleet-access-routes.cjs "$src/"billing-routes.cjs "$src/"mfa-routes.cjs "$src/"paid-plans.cjs "$src/"paid-plan-providers.cjs "$src/"signup-routes.cjs "$src/"plan-access.cjs "$stage/"
 install -m 644 "$src/customer-portal.html" "$src/customer-portal.js" "$src/customer-portal.webmanifest" "$src/customer-portal-icon.png" "$stage/"
-install -m 644 "$src/lib/alert-engine.cjs" "$src/lib/trip-stats.cjs" "$src/lib/mfa.cjs" "$stage/lib/"
+install -m 644 "$src/lib/alert-engine.cjs" "$src/lib/trip-stats.cjs" "$src/lib/mfa.cjs" "$src/lib/plan-access-sql.cjs" "$stage/lib/"
 (cd "$stage"; npm ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error; find . -path './node_modules' -prune -o -name '*.cjs' -type f -print0 | xargs -0 -n1 node --check)
 # The runtime user must be able to read newly installed dependencies despite root's restrictive umask.
 chmod -R a+rX "$stage"
@@ -111,6 +111,7 @@ GRANT INSERT(vehicle_id,imei,active) ON public.devices TO gps_customer;
 GRANT UPDATE(active,last_fresh_fix_at,last_fresh_report_at,last_fresh_vehicle_id) ON public.devices TO gps_customer;
 GRANT SELECT,INSERT,DELETE ON public.customer_fleets,public.fleet_vehicles TO gps_customer;
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.fleet_members TO gps_customer;
+GRANT SELECT,INSERT,UPDATE ON public.paid_plan_accounts,public.paid_plan_orders TO gps_customer;
 GRANT SELECT,INSERT,UPDATE ON public.stripe_test_checkout,public.stripe_test_events,public.stripe_test_invoices TO gps_customer;
 GRANT SELECT,INSERT,UPDATE ON public.customer_service_plans TO gps_customer;
 GRANT USAGE,SELECT ON SEQUENCE public.customer_accounts_id_seq,public.vehicles_id_seq,public.devices_id_seq,public.admin_audit_id_seq,public.customer_fleets_id_seq TO gps_customer;

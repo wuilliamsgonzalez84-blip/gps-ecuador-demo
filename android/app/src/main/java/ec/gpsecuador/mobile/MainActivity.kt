@@ -20,6 +20,7 @@ import java.time.Instant
 class MainActivity : Activity() {
     @Volatile private var customerToken: String? = null
     private val loginGate = LoginGate()
+    private var paidPanel: PlayBillingPanel? = null
     private var dashboardNavigation: DashboardNavigation? = null
     private var devicePrompt: CancellationSignal? = null
     private var pendingReport: Pair<String, ByteArray>? = null
@@ -297,19 +298,19 @@ class MainActivity : Activity() {
                 customerToken == null && loginButton.isEnabled && !isDestroyed && !isFinishing
             }.recoveryMenu(email.text.toString().trim())
         }
+        login.signup.setOnClickListener {
+            if (customerToken != null || !loginButton.isEnabled || isDestroyed || isFinishing) return@setOnClickListener
+            password.text.clear()
+            login.secondFactor.text.clear()
+            login.showMessage("")
+            CommercialPanel(this@MainActivity, CustomerApi(serverUrl.text.toString().trim()), null) {
+                customerToken == null && loginButton.isEnabled && !isDestroyed && !isFinishing
+            }.signup(email.text.toString().trim())
+        }
         login.plans.setOnClickListener {
             if (customerToken != null || !loginButton.isEnabled || isDestroyed || isFinishing) return@setOnClickListener
-            PublicPlansScreen.show(this@MainActivity) { plan ->
-                if (customerToken == null && loginButton.isEnabled && !isDestroyed && !isFinishing) {
-                    val contact = "wallynconsctructiom@gmail.com" // Published GPS Ecuador support address.
-                    try {
-                        startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$contact")).apply {
-                            putExtra(Intent.EXTRA_SUBJECT, bi("Consulta GPS Ecuador: ${plan.displayName}", "GPS Ecuador inquiry: ${plan.displayName}"))
-                        })
-                    } catch (_: Exception) {
-                        android.widget.Toast.makeText(this, bi("Escríbenos a $contact", "Contact us at $contact"), android.widget.Toast.LENGTH_LONG).show()
-                    }
-                }
+            PublicPlansScreen.show(this@MainActivity) {
+                login.showMessage(bi("Inicia sesión con tu cuenta comercial individual para contratar un plan.", "Sign in with your individual commercial account to subscribe."))
             }
         }
         password.setOnEditorActionListener { _, actionId, _ ->
@@ -326,6 +327,7 @@ class MainActivity : Activity() {
         fun signOut() {
             val token = customerToken
             loginGate.cancel()
+            paidPanel?.close(); paidPanel = null
             devicePrompt?.cancel()
             devicePrompt = null
             PrivateMapLaunch.clear()
@@ -583,12 +585,14 @@ class MainActivity : Activity() {
         }
         servicesPanel.addView(alertsButton)
         servicesPanel.addView(Button(this).apply {
-            text = bi("Mensualidades (modo de prueba)","Monthly billing (test mode)")
+            text = bi("Contratar y gestionar plan","Subscribe and manage plan")
             setOnClickListener {
                 val token=customerToken
                 if(token==null){customerStatus.text=tr("Inicia sesión primero");return@setOnClickListener}
                 val url=serverUrl.text.toString().trim()
-                BillingPanel(this@MainActivity,CustomerApi(url),token){customerToken==token&&serverUrl.text.toString().trim()==url}.open()
+                paidPanel?.close()
+                paidPanel = PlayBillingPanel(this@MainActivity,CustomerApi(url),token){customerToken==token&&serverUrl.text.toString().trim()==url}
+                paidPanel?.open()
             }
         })
         val fleetButton = Button(this).apply {
@@ -680,6 +684,7 @@ class MainActivity : Activity() {
         if (dashboardNavigation?.back() != true) super.onBackPressed()
     }
     override fun onDestroy() {
+        paidPanel?.close(); paidPanel = null
         dashboardNavigation?.reset()
         dashboardNavigation = null
         loginGate.cancel()

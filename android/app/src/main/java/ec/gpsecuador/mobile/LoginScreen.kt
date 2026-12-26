@@ -60,6 +60,10 @@ internal class LoginScreen(private val activity: Activity) {
         text = bi("Planes", "Plans")
         tag = BrandUi.Action.SECONDARY
     }
+    val signup = Button(activity).apply {
+        text = bi("Crear cuenta", "Create account")
+        tag = BrandUi.Action.SECONDARY
+    }
     val status = TextView(activity).apply {
         textSize = 14f
         setTextColor(Color.WHITE)
@@ -97,6 +101,7 @@ internal class LoginScreen(private val activity: Activity) {
         form.addView(submit, LinearLayout.LayoutParams(-1, -2))
         form.addView(recovery, LinearLayout.LayoutParams(-1, -2))
         form.addView(plans, LinearLayout.LayoutParams(-1, -2))
+        form.addView(signup, LinearLayout.LayoutParams(-1, -2))
         form.addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         BrandUi.decorate(form)
         addView(form, android.widget.FrameLayout.LayoutParams(-1, -2))
@@ -129,6 +134,7 @@ internal class LoginScreen(private val activity: Activity) {
         submit.isEnabled = !busy
         recovery.isEnabled = !busy
         plans.isEnabled = !busy
+        signup.isEnabled = !busy
     }
     fun clear() {
         email.text.clear()

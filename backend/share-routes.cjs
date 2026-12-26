@@ -1,4 +1,5 @@
 'use strict';
+const {serviceAllowed}=require('./lib/plan-access-sql.cjs');
 const express=require('express');
 const crypto=require('node:crypto');
 const hash=token=>crypto.createHash('sha256').update(token).digest('hex');
@@ -59,7 +60,7 @@ function mountPublicShareRoutes(router,db){
   if(!validToken(req.body?.token))return res.status(404).json({error:'Link unavailable'});
   try{
    const r=await db.query(`SELECT s.expires_at,p.latitude,p.longitude,p.recorded_at
-    FROM vehicle_location_shares s JOIN customer_accounts a ON a.id=s.customer_id AND a.active
+    FROM vehicle_location_shares s JOIN customer_accounts a ON a.id=s.customer_id AND a.active AND ${serviceAllowed('s.customer_id')}
     LEFT JOIN LATERAL (SELECT latitude,longitude,recorded_at FROM positions WHERE vehicle_id=s.vehicle_id AND recorded_at<=now()+interval '30 seconds' ORDER BY recorded_at DESC LIMIT 1) p ON true
     WHERE s.token_hash=$1 AND s.expires_at>now()`,[hash(req.body.token)]);
    if(!r.rowCount)return res.status(404).json({error:'Link unavailable'});

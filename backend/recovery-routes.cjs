@@ -8,12 +8,12 @@ function configuredMailer(env=process.env,fetcher=globalThis.fetch){
  if(!env.RECOVERY_EMAIL_API_KEY||!env.RECOVERY_EMAIL_FROM)return null;
  const from=env.RECOVERY_EMAIL_FROM.trim(),key=env.RECOVERY_EMAIL_API_KEY;
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from))return null;
- return async({to,code,idempotencyKey})=>{
+ return async({to,code,idempotencyKey,kind='recovery'})=>{
   const response=await fetcher('https://api.resend.com/emails',{
    method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),
    headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','Idempotency-Key':idempotencyKey},
-   body:JSON.stringify({from,to:[to],subject:'GPS Ecuador Pro: recuperación de contraseña / password recovery',
-    text:'Solicitaron recuperar tu contraseña de GPS Ecuador Pro. En la aplicación, abre Activar cuenta o recuperar contraseña e introduce este código de un solo uso:\n\n'+code+'\n\nVence en 30 minutos. Si no lo solicitaste, ignora este mensaje. No compartas el código con nadie.\n\nEnglish: To reset your GPS Ecuador Pro password, open Activate account or recover password in the app and enter the one-time code above. It expires in 30 minutes. If you did not request it, ignore this email. Never share the code.'})
+   body:JSON.stringify({from,to:[to],subject:kind==='signup'?'GPS Ecuador Pro: verifica tu correo / verify your email':'GPS Ecuador Pro: recuperación de contraseña / password recovery',
+    text:(kind==='signup'?'Solicitaste crear una cuenta de GPS Ecuador Pro. ':'Solicitaron recuperar tu contraseña de GPS Ecuador Pro. ')+'En la aplicación, abre Activar cuenta o recuperar contraseña e introduce este código de un solo uso:\n\n'+code+'\n\nVence en 30 minutos. Si no lo solicitaste, ignora este mensaje. No compartas el código con nadie.\n\nEnglish: To activate your GPS Ecuador Pro account or reset your password, open Activate account or recover password in the app and enter the one-time code above. It expires in 30 minutes. If you did not request it, ignore this email. Never share the code.'})
   });
   if(!response.ok)throw Error('Email provider rejected request');
  };

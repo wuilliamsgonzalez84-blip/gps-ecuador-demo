@@ -1,4 +1,5 @@
 'use strict';
+const {serviceAllowed}=require('./lib/plan-access-sql.cjs');
 const express=require('express');
 const crypto=require('node:crypto');
 const {tripStats,tripDetails,dayFormatter}=require('./lib/trip-stats.cjs');
@@ -53,7 +54,7 @@ async function generateDueReports(db,now=new Date(),limit=5){
   try{
    await c.query('BEGIN');
    const q=await c.query(`SELECT s.id,s.customer_id,s.vehicle_id,s.frequency FROM public.vehicle_report_subscriptions s
-    JOIN public.customer_accounts a ON a.id=s.customer_id AND a.active
+    JOIN public.customer_accounts a ON a.id=s.customer_id AND a.active AND ${serviceAllowed('s.customer_id','fleet')}
     JOIN public.customer_vehicle_access access ON access.customer_id=s.customer_id AND access.vehicle_id=s.vehicle_id
     WHERE s.next_due<=$1 ORDER BY s.next_due,s.id LIMIT 1 FOR UPDATE OF s SKIP LOCKED`,[now]);
    if(!q.rowCount){await c.query('COMMIT');break;}

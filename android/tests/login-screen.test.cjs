@@ -12,7 +12,10 @@ test('public screen has original branding, credentials, submit, account recovery
   assert.match(login,/text = "GPS Ecuador"/);
   assert.equal((login.match(/= EditText\(activity\)/g)||[]).length,3);
   assert.match(login,/val secondFactor = EditText\(activity\)[\s\S]*?visibility = View\.GONE/);
-  assert.equal((login.match(/= Button\(activity\)/g)||[]).length,3);
+  assert.equal((login.match(/= Button\(activity\)/g)||[]).length,4);
+  assert.match(login,/val signup = Button\(activity\)/);
+  assert.match(login,/signup\.isEnabled = !busy/);
+  assert.match(main,/login\.signup\.setOnClickListener[\s\S]*?\.signup\(email\.text\.toString\(\)\.trim\(\)\)/);
   assert.match(login,/val recovery = Button\(activity\)/);
   assert.match(login,/form\.addView\(submit,[^\n]+\n\s*form\.addView\(recovery,/);
   assert.match(login,/recovery\.isEnabled = !busy/);
@@ -56,7 +59,7 @@ test('signed-out recovery reuses the existing verified-code workflow and prevent
   assert.match(action,/\.recoveryMenu\(email.text.toString\(\).trim\(\)\)/);
 });
 
-test('public plan inquiry is directly below recovery, never reads private plan data or initiates payment',()=>{
+test('public plan selection is directly below recovery, never reads private plan data or initiates payment',()=>{
   const action=main.slice(main.indexOf('login.plans.setOnClickListener'),main.indexOf('password.setOnEditorActionListener'));
   assert.match(action,/customerToken != null \|\| !loginButton.isEnabled/);
   assert.match(action,/PublicPlansScreen\.show/);
@@ -68,7 +71,8 @@ test('public plan inquiry is directly below recovery, never reads private plan d
   assert.match(plans,/dialog\.dismiss\(\)/);
   assert.match(plans,/onInquiry\(plan\)/);
   assert.doesNotMatch(plans,/CustomerApi|BillingPanel|myPlan\(/);
-  assert.match(action,/Intent.ACTION_SENDTO/);
+  assert.match(action,/Inicia sesión con tu cuenta comercial individual/);
+  assert.doesNotMatch(action,/Intent\.ACTION_SENDTO|checkout\.stripe\.com/);
   assert.doesNotMatch(action,/CustomerApi|service-plan|BillingPanel|myPlan\(/);
 });
 
@@ -78,8 +82,8 @@ test('public launch prices are in cents, clearly per vehicle and informational',
   assert.match(catalog,/SENTINEL\("Centinela 360", 1099\)/);
   assert.match(catalog,/FLEET\("Flota Élite", 849\)/);
   assert.match(catalog,/Desde 5 vehículos/);
-  assert.match(catalog,/Equipo GPS e instalación se cotizan por separado/);
-  assert.match(catalog,/No se realiza ningún cobro/);
+  assert.match(catalog,/Equipo GPS, instalación y SIM/);
+  assert.match(catalog,/El precio definitivo/);
 });
 
 test('the two personal plans explicitly specify one vehicle',()=>{
