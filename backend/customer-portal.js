@@ -9,6 +9,7 @@
  const motionLabels={moving:'En movimiento',stopped:'Detenido',unknown_motion:'Movimiento desconocido',stale:'Sin posición reciente',never:'Sin posición'};
  const gpsLabels={not_registered:'Sin GPS registrado',disabled:'GPS suspendido',awaiting_fix:'En espera de posición GPS',recent_fix:'Posición GPS reciente',no_recent_fix:'Sin posición GPS reciente'};
  const labels={route_deviation:'Desviación de ruta',route_restored:'Retorno al corredor',geofence_enter:'Entrada de zona',geofence_exit:'Salida de zona',speed_exceeded:'Exceso de velocidad',gps_report_missing:'Sin reportes',gps_report_restored:'Reportes recuperados',ignition_on:'Encendido',ignition_off:'Apagado',watch_movement:'Movimiento',possible_tow:'Posible remolque',external_voltage_low:'Alimentación baja',external_voltage_restored:'Alimentación recuperada',gps_battery_low:'Batería GPS baja',gps_battery_restored:'Batería GPS recuperada',due:'Vencido',soon:'Próximo',completed:'Completado',scheduled:'Programado',odometer_unknown:'Falta odómetro'};
+ function clearSignup(){if(el('signupEmail'))el('signupEmail').value='';if(el('signupNotice'))el('signupNotice').textContent='';if(el('signupSubmit'))el('signupSubmit').disabled=false;}
  function clearRecovery(){
   for(const id of ['recoveryEmail','recoveryCode','newPassword','confirmPassword'])el(id).value='';
   el('recoveryNotice').textContent='';
@@ -16,7 +17,7 @@
   el('recovery').hidden=true;el('openRecovery').disabled=false;
  }
  function closeLocal(message=''){
-  token=null;epoch++;busy=false;clearRecovery();clearPaid();el('auth').hidden=false;el('dashboard').hidden=true;el('logout').hidden=true;el('login').disabled=false;el('refresh').disabled=false;el('password').value='';el('secondFactor').value='';el('secondFactorWrap').hidden=true;el('email').value='';el('loginNotice').textContent=message;el('vehicles').replaceChildren();clearDetails();clearRouteDraft();el('driveLimit').value='100';
+  token=null;epoch++;busy=false;clearRecovery();clearSignup();clearPaid();el('auth').hidden=false;el('dashboard').hidden=true;el('logout').hidden=true;el('login').disabled=false;el('refresh').disabled=false;el('password').value='';el('secondFactor').value='';el('secondFactorWrap').hidden=true;el('email').value='';el('loginNotice').textContent=message;el('vehicles').replaceChildren();clearDetails();clearRouteDraft();el('driveLimit').value='100';
  }
  function clearRouteDraft(){el('routeName').value='';el('routePoints').value='';el('routeWidth').value='300';el('routeNotice').textContent='';}
  function clearDetails(){
@@ -38,6 +39,7 @@
    const order=data.order,existing=order&&['pending','active','past_due'].includes(order.status);
    const labels={pending:'Pendiente de confirmación',active:'Mensualidad confirmada',past_due:'Revisar pago',expired:'Vencida',canceled:'Cancelada'};
    status.textContent=order?(labels[order.status]||order.status)+(order.renewalAt?' · Hasta '+stamp(order.renewalAt):''):'Sin suscripción registrada.';
+   if(data.entitlements?.managed){status.textContent+=data.entitlements.active?' · Acceso activo · '+data.entitlements.vehicleLimit+' vehículo(s)':' · Contrata o renueva tu suscripción para habilitar el rastreo.';}
    if(order?.provider==='stripe'&&['active','past_due','canceled'].includes(order.status)){
     const manage=document.createElement('button');manage.textContent='Gestionar facturación y cancelar renovación';manage.addEventListener('click',()=>openPaid('/paid-plans/stripe/portal',undefined,'https://billing.stripe.com',manage));options.append(manage);
    }
@@ -123,13 +125,24 @@
  el('loginForm').addEventListener('submit',async e=>{
   e.preventDefault();if(busy)return;busy=true;const run=++epoch;el('login').disabled=true;el('openRecovery').disabled=true;el('loginNotice').textContent='Verificando…';
   const body={email:el('email').value.trim(),password:el('password').value};const factor=el('secondFactor').value.trim();if(factor)body.secondFactor=factor;el('password').value='';el('secondFactor').value='';
-  try{const result=await api('/login','POST',body,null);if(run!==epoch){if(/^[a-f0-9]{64}$/.test(result.token))api('/logout','POST',undefined,result.token).catch(()=>{});return;}if(!/^[a-f0-9]{64}$/.test(result.token))throw Error('Invalid token');token=result.token;el('auth').hidden=true;el('dashboard').hidden=false;el('logout').hidden=false;el('email').value='';el('secondFactor').value='';el('secondFactorWrap').hidden=true;busy=false;await refresh();}
+  try{const result=await api('/login','POST',body,null);if(run!==epoch){if(/^[a-f0-9]{64}$/.test(result.token))api('/logout','POST',undefined,result.token).catch(()=>{});return;}if(!/^[a-f0-9]{64}$/.test(result.token))throw Error('Invalid token');token=result.token;clearSignup();el('auth').hidden=true;el('dashboard').hidden=false;el('logout').hidden=false;el('email').value='';el('secondFactor').value='';el('secondFactorWrap').hidden=true;busy=false;await refresh();}
   catch(e){if(run===epoch){if(e.status===428){el('secondFactorWrap').hidden=false;el('loginNotice').textContent='Escribe de nuevo la contraseña y el código de verificación o recuperación.';}else el('loginNotice').textContent=e.status===429?'Demasiados intentos; espera unos minutos.':'No se pudo iniciar sesión. Comprueba tus datos.';}}
   finally{if(run===epoch){busy=false;el('login').disabled=false;el('openRecovery').disabled=false;}}
  });
+ el('signupForm')?.addEventListener('submit',async e=>{
+  e.preventDefault();if(token||busy)return;
+  const email=el('signupEmail').value.trim();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254)return;
+  const run=++epoch;busy=true;el('signupSubmit').disabled=true;el('login').disabled=true;el('openRecovery').disabled=true;el('signupNotice').textContent='Solicitando código…';
+  try{
+   await api('/signup','POST',{email,consent:true},null);
+   if(run===epoch){el('email').value=email;el('signupNotice').textContent='Si corresponde, recibirás un código. Revisa correo no deseado. Abre Recuperar cuenta para activar tu contraseña o solicitar otro código.';}
+  }catch(e){if(run===epoch)el('signupNotice').textContent=e.status===503?'El registro aún no está disponible. Contacta a soporte.':'No se pudo solicitar el registro. Intenta más tarde.';}
+  finally{if(run===epoch){busy=false;el('signupSubmit').disabled=false;el('login').disabled=false;el('openRecovery').disabled=false;}}
+ });
  el('openRecovery').addEventListener('click',()=>{
   if(token||busy)return;
-  const email=el('email').value.trim();epoch++;clearRecovery();el('password').value='';el('secondFactor').value='';el('secondFactorWrap').hidden=true;el('loginNotice').textContent='';el('auth').hidden=true;el('recovery').hidden=false;el('recoveryEmail').value=email;
+  const email=el('email').value.trim();epoch++;clearRecovery();el('password').value='';el('secondFactor').value='';el('secondFactorWrap').hidden=true;el('loginNotice').textContent='';el('auth').hidden=true;clearSignup();el('recovery').hidden=false;el('recoveryEmail').value=email;
  });
  el('backLogin').addEventListener('click',()=>closeLocal());
  function beginRecovery(){

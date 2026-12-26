@@ -14,8 +14,12 @@ async function eligible(db,req){
 }
 async function reserve(db,req,provider,plan){
  return tx(db,async c=>{
-  const a=await c.query("SELECT p.account_ref,a.email FROM paid_plan_accounts p JOIN customer_accounts a ON a.id=p.customer_id WHERE p.customer_id=$1 AND p.enabled AND a.active AND a.role='customer' FOR UPDATE OF p",[req.customerId]);
+  const a=await c.query("SELECT p.account_ref,p.managed_access,a.email FROM paid_plan_accounts p JOIN customer_accounts a ON a.id=p.customer_id WHERE p.customer_id=$1 AND p.enabled AND a.active AND a.role='customer' FOR UPDATE OF p",[req.customerId]);
   if(!a.rowCount||req.customerRole!=='customer')fail(403,'Commercial account activation required');
+  if(a.rows[0].managed_access===true){
+   const n=await c.query('SELECT count(*)::int AS assigned FROM customer_vehicle_access WHERE customer_id=$1',[req.customerId]);
+   if(Number(n.rows[0].assigned)>plan.vehicles)fail(409,'Remove vehicle assignments before choosing a smaller plan');
+  }
   const previous=(await c.query('SELECT * FROM paid_plan_orders WHERE customer_id=$1 AND '+current+' FOR UPDATE',[req.customerId])).rows[0];
   if(previous){
    if(previous.provider!==provider||previous.plan_id!==plan.id||previous.status!=='pending')fail(409,'A subscription or checkout already exists');
@@ -69,7 +73,7 @@ function mountPaidPrivate(router,db,{stripe,play}){
   if(req.customerRole!=='customer')return res.json({eligible:false,playAvailable:false,stripeAvailable:false,order:null,plans:CATALOG});
   const a=await db.query('SELECT enabled FROM paid_plan_accounts WHERE customer_id=$1',[req.customerId]),enabled=a.rows[0]?.enabled===true;
   const o=(await db.query('SELECT * FROM paid_plan_orders WHERE customer_id=$1 ORDER BY CASE WHEN '+current+' THEN 0 ELSE 1 END,created_at DESC LIMIT 1',[req.customerId])).rows[0];
-  res.json({eligible:enabled,playAvailable:enabled&&!!play,stripeAvailable:enabled&&!!stripe,order:publicOrder(o),plans:CATALOG});
+  res.json({eligible:enabled,playAvailable:enabled&&!!play,stripeAvailable:enabled&&!!stripe,order:publicOrder(o),entitlements:req.entitlements,plans:CATALOG});
  }));
  router.post('/paid-plans/play/prepare',json,safe(async(req,res)=>{
   if(!play)fail(503,'Google Play unavailable');const p=findPlan(req.body?.planId);if(!p||req.body?.consent!==true)fail(400,'Select plan and accept recurring billing');
@@ -107,13 +111,18 @@ function mountPaidPrivate(router,db,{stripe,play}){
  // Existing shared tester and administrator accounts cannot buy until individual accounts are explicitly enabled.
  router.put('/admin/customers/:id/paid-plans',json,safe(async(req,res)=>{
   if(req.customerRole!=='admin')fail(403,'Forbidden');const customerId=req.params.id;
-  if(!/^[1-9]\d{0,14}$/.test(customerId)||typeof req.body?.enabled!=='boolean')fail(400,'Invalid account');
+  if(!/^[1-9]\d{0,14}$/.test(customerId)||typeof req.body?.enabled!=='boolean'||(req.body?.managedAccess!==undefined&&req.body.managedAccess!==true)||(!req.body.enabled&&req.body?.managedAccess===true))fail(400,'Invalid account');
   await tx(db,async c=>{
    const admin=await c.query("SELECT a.id FROM customer_accounts a JOIN customer_sessions s ON s.customer_id=a.id WHERE a.id=$1 AND a.role='admin' AND a.active AND s.id=$2 AND s.revoked_at IS NULL AND s.expires_at>now() FOR SHARE OF a,s",[req.customerId,req.sessionId]);if(!admin.rowCount)fail(403,'Forbidden');
    const account=await c.query("SELECT id FROM customer_accounts WHERE id=$1 AND active AND role='customer' AND password_hash<>'pending-activation' FOR SHARE",[customerId]);if(!account.rowCount)fail(404,'Activated customer not found');
-   await c.query('INSERT INTO paid_plan_accounts(customer_id,account_ref,enabled) VALUES($1,$2,$3) ON CONFLICT(customer_id) DO UPDATE SET enabled=EXCLUDED.enabled',[customerId,random(),req.body.enabled]);
+   await c.query('INSERT INTO paid_plan_accounts(customer_id,account_ref,enabled,managed_access) VALUES($1,$2,$3,$4) ON CONFLICT(customer_id) DO UPDATE SET enabled=EXCLUDED.enabled,managed_access=paid_plan_accounts.managed_access OR EXCLUDED.managed_access',[customerId,random(),req.body.enabled,req.body.managedAccess===true]);
    await c.query('INSERT INTO admin_audit(admin_id,action,target_id) VALUES($1,$2,$3)',[req.customerId,req.body.enabled?'paid_plans_enable':'paid_plans_disable',customerId]);
   });res.json({ok:true});
+ }));
+ router.get('/admin/commercial-accounts',safe(async(req,res)=>{
+  if(req.customerRole!=='admin')fail(403,'Forbidden');
+  const r=await db.query("SELECT a.id,a.email,a.active,(a.password_hash<>'pending-activation') AS email_ready,p.enabled,p.managed_access,(SELECT count(*)::int FROM customer_vehicle_access v WHERE v.customer_id=a.id) AS assigned,o.plan_id,o.status,o.renewal_at,o.verified_at,o.vehicles FROM customer_accounts a JOIN paid_plan_accounts p ON p.customer_id=a.id LEFT JOIN LATERAL (SELECT * FROM paid_plan_orders WHERE customer_id=a.id ORDER BY CASE WHEN status IN ('pending','active','past_due') THEN 0 ELSE 1 END,created_at DESC LIMIT 1) o ON true ORDER BY a.id DESC LIMIT 500");
+  res.json({accounts:r.rows.map(x=>({customerId:Number(x.id),email:x.email,active:x.active,emailReady:x.email_ready,purchasesEnabled:x.enabled,managed:x.managed_access,assigned:x.assigned,planId:x.plan_id??null,status:x.status??'no_subscription',renewalAt:x.renewal_at??null,verifiedAt:x.verified_at??null,vehicleLimit:x.vehicles??0}))});
  }));
  router.get('/admin/paid-plan-orders',safe(async(req,res)=>{
   if(req.customerRole!=='admin')fail(403,'Forbidden');

@@ -12,7 +12,10 @@ test('public screen has original branding, credentials, submit, account recovery
   assert.match(login,/text = "GPS Ecuador"/);
   assert.equal((login.match(/= EditText\(activity\)/g)||[]).length,3);
   assert.match(login,/val secondFactor = EditText\(activity\)[\s\S]*?visibility = View\.GONE/);
-  assert.equal((login.match(/= Button\(activity\)/g)||[]).length,3);
+  assert.equal((login.match(/= Button\(activity\)/g)||[]).length,4);
+  assert.match(login,/val signup = Button\(activity\)/);
+  assert.match(login,/signup\.isEnabled = !busy/);
+  assert.match(main,/login\.signup\.setOnClickListener[\s\S]*?\.signup\(email\.text\.toString\(\)\.trim\(\)\)/);
   assert.match(login,/val recovery = Button\(activity\)/);
   assert.match(login,/form\.addView\(submit,[^\n]+\n\s*form\.addView\(recovery,/);
   assert.match(login,/recovery\.isEnabled = !busy/);

@@ -1,6 +1,7 @@
 'use strict';
 const express=require('express');
 const crypto=require('node:crypto');
+const {checkVehicleAssignment}=require('./plan-access.cjs');
 const {promisify}=require('node:util');
 const scrypt=promisify(crypto.scrypt);
 const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
@@ -94,7 +95,7 @@ function mountCommercialRoutes(router,db){
  }));
  router.put('/admin/customers/:id/vehicles/:vehicleId',adminWrite(async(c,req)=>{
   const i=param(req.params.id),v=param(req.params.vehicleId);if(!i||!v)fail(400,'Invalid ID');
-  await customer(c,i);await c.query('INSERT INTO public.customer_vehicle_access(customer_id,vehicle_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[i,v]);await audit(c,req.customerId,'vehicle_assign',v);return {};
+  await customer(c,i);if(!await checkVehicleAssignment(c,i,v))fail(409,'Active plan or additional vehicle capacity required');await c.query('INSERT INTO public.customer_vehicle_access(customer_id,vehicle_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[i,v]);await audit(c,req.customerId,'vehicle_assign',v);return {};
  }));
  router.delete('/admin/customers/:id/vehicles/:vehicleId',adminWrite(async(c,req)=>{
   const i=param(req.params.id),v=param(req.params.vehicleId);if(!i||!v)fail(400,'Invalid ID');

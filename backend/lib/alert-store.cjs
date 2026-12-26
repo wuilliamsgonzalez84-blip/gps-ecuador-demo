@@ -1,4 +1,5 @@
 'use strict';
+const {serviceAllowed}=require('./plan-access-sql.cjs');
 const {evaluateScheduledGeofence,evaluateSpeed,evaluateIo,evaluateVoltage,evaluateRoute}=require('./alert-engine.cjs');
 // Caller owns a transaction. Lock rules in a stable order and commit state and event
 // together with the deduplicated GPS position. A retried packet cannot create a second event.
@@ -8,7 +9,7 @@ async function evaluateVehicleAlerts(client,vehicleId,position,now=Date.now()){
  const {rows}=await client.query(
    `SELECT r.id,r.kind,r.latitude,r.longitude,r.radius_meters,r.limit_kmh,r.voltage_limit_mv,r.state,r.configured_at,r.schedule,r.route_points,r.route_width_meters
      FROM public.vehicle_alert_rules r JOIN public.customer_accounts a ON a.id=r.customer_id
-     WHERE r.vehicle_id=$1 AND r.enabled AND a.active AND r.kind IN ('speed','geofence','ignition','watch','tow','external_power','internal_battery','route')
+     WHERE r.vehicle_id=$1 AND r.enabled AND a.active AND ${serviceAllowed('r.customer_id','advanced')} AND r.kind IN ('speed','geofence','ignition','watch','tow','external_power','internal_battery','route')
      ORDER BY r.id FOR UPDATE OF r`,[vehicleId]);
  let created=0;
  for(const r of rows){

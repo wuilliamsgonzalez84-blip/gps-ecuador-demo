@@ -11,6 +11,7 @@ node --check "$src/teltonika-receiver.cjs"
 runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador < "$src/sql/position-telemetry.sql"
 runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador < "$src/sql/vehicle-alerts.sql"
 runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador < "$src/sql/signal-alerts.sql"
+runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador < "$src/sql/paid-plans.sql"
 if ! id gps_receiver >/dev/null 2>&1; then useradd --system --no-create-home --shell /usr/sbin/nologin gps_receiver; fi
 runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d gps_ecuador <<'SQL'
 SELECT 'CREATE ROLE gps_receiver LOGIN' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='gps_receiver')\gexec
@@ -28,6 +29,8 @@ GRANT INSERT, SELECT ON teltonika_received TO gps_receiver;
 GRANT INSERT ON positions TO gps_receiver;
 GRANT SELECT (id,active) ON public.customer_accounts TO gps_receiver;
 GRANT SELECT ON public.vehicle_alert_rules TO gps_receiver;
+GRANT SELECT(customer_id,managed_access) ON public.paid_plan_accounts TO gps_receiver;
+GRANT SELECT(customer_id,plan_id,status,verified_at,renewal_at) ON public.paid_plan_orders TO gps_receiver;
 GRANT UPDATE (state) ON public.vehicle_alert_rules TO gps_receiver;
 GRANT INSERT ON public.vehicle_alert_events TO gps_receiver;
 GRANT SELECT (rule_id,kind,recorded_at) ON public.vehicle_alert_events TO gps_receiver;
@@ -44,7 +47,7 @@ stage=$(mktemp -d /opt/gps-ecuador/.receiver-stage-XXXXXXXX)
 chmod 755 "$stage"
 install -d -m 755 "$stage/tests" "$stage/lib"
 install -m 644 "$src/teltonika-codec.cjs" "$src/teltonika-receiver.cjs" "$stage/"
-install -m 644 "$src/lib/alert-engine.cjs" "$src/lib/alert-store.cjs" "$src/lib/signal-monitor.cjs" "$stage/lib/"
+install -m 644 "$src/lib/alert-engine.cjs" "$src/lib/alert-store.cjs" "$src/lib/signal-monitor.cjs" "$src/lib/plan-access-sql.cjs" "$stage/lib/"
 install -m 644 "$src/tests/receiver-local-smoke.cjs" "$stage/tests/"
 ln -s /opt/gps-ecuador/customer-api/node_modules "$stage/node_modules"
 old=""

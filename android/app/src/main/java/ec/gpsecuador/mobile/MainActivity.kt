@@ -298,6 +298,15 @@ class MainActivity : Activity() {
                 customerToken == null && loginButton.isEnabled && !isDestroyed && !isFinishing
             }.recoveryMenu(email.text.toString().trim())
         }
+        login.signup.setOnClickListener {
+            if (customerToken != null || !loginButton.isEnabled || isDestroyed || isFinishing) return@setOnClickListener
+            password.text.clear()
+            login.secondFactor.text.clear()
+            login.showMessage("")
+            CommercialPanel(this@MainActivity, CustomerApi(serverUrl.text.toString().trim()), null) {
+                customerToken == null && loginButton.isEnabled && !isDestroyed && !isFinishing
+            }.signup(email.text.toString().trim())
+        }
         login.plans.setOnClickListener {
             if (customerToken != null || !loginButton.isEnabled || isDestroyed || isFinishing) return@setOnClickListener
             PublicPlansScreen.show(this@MainActivity) {

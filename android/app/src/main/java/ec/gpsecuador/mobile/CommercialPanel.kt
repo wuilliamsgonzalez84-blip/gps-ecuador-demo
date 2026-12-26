@@ -56,6 +56,19 @@ class CommercialPanel(private val activity:Activity,private val api:CustomerApi,
             }
         };d.show()
     }
+    fun signup(initialEmail:String = ""){
+        form(bi("Crear cuenta · enviar código de verificación", "Create account · send verification code"),listOf(bi("Tu correo electrónico","Your email")),initial=listOf(initialEmail)){v->
+            val mail=v[0].trim()
+            if(!mail.contains("@")||mail.length>254)false
+            else {
+                load({api.signup(mail)}){
+                    if(active())menu(bi("Revisa tu correo y correo no deseado. Si ya tienes una cuenta, solicita recuperación.","Check your inbox and spam. If you already have an account, request recovery."),listOf(bi("Ya tengo el código","I have the code"),bi("Solicitar recuperación","Request recovery"))){i->
+                        if(i==0)setupPassword() else recoveryMenu(mail)
+                    }
+                };true
+            }
+        }
+    }
     fun recoveryMenu(initialEmail:String = ""){
         menu(tr("Activación o recuperación"),listOf(tr("Solicitar código por correo"),tr("Ya tengo un código"))){i->
             if(i==1)setupPassword()
@@ -74,11 +87,12 @@ class CommercialPanel(private val activity:Activity,private val api:CustomerApi,
         }
     }
     fun admin(){
-        menu(tr("Administración"),listOf(tr("Clientes"),tr("Crear vehículo"),tr("Dispositivos GPS"),tr("Auditoría"),tr("Resumen"),bi("Cobros comerciales","Commercial payments"))){i->when(i){
+        menu(tr("Administración"),listOf(tr("Clientes"),tr("Crear vehículo"),tr("Dispositivos GPS"),tr("Auditoría"),tr("Resumen"),bi("Cobros comerciales","Commercial payments"),bi("Cuentas comerciales","Commercial accounts"))){i->when(i){
             0->customers()
             1->form(tr("Crear vehículo"),listOf(tr("Nombre del vehículo"))){v->if(v[0].trim().length !in 1..80)false else {load({call("/admin/vehicles","POST",JSONObject().put("name",v[0].trim()))}){message(tr("Vehículo creado. Asigna el acceso a un cliente desde su ficha."))};true}}
             2->devices()
             3->load({rows(call("/admin/audit"),"events")}){r->message(if(r.isEmpty())tr("Sin movimientos") else r.joinToString("\n"){it.optString("createdAt")+" · "+it.optString("action")+" · ID "+it.optLong("targetId")})}
+            6->load({rows(call("/admin/commercial-accounts"),"accounts")}){r->message(if(r.isEmpty())bi("Sin cuentas registradas","No registered accounts") else r.joinToString("\n"){ it.optString("email")+" · "+(if(it.optBoolean("emailReady"))bi("cuenta activada","account activated") else bi("pendiente de activar","activation pending"))+" · "+it.optString("status")+" · "+it.optInt("assigned")+"/"+it.optInt("vehicleLimit")+" GPS" })}
             5->load({rows(call("/admin/paid-plan-orders"),"orders")}){r->message(if(r.isEmpty())bi("Sin pagos registrados","No payments recorded") else r.joinToString("\n"){ "#"+it.optLong("customerId")+" · "+it.optString("planId")+" · "+it.optString("provider")+" · "+it.optString("status") })}
             4->load({api.adminSummary(requireNotNull(token))}){r->message(bi("Cuentas activas: ${r.optLong("accounts")}\nVehículos: ${r.optLong("vehicles")}\nDispositivos: ${r.optLong("devices")}\nPosiciones: ${r.optLong("positions")}","Active accounts: ${r.optLong("accounts")}\nVehicles: ${r.optLong("vehicles")}\nDevices: ${r.optLong("devices")}\nPositions: ${r.optLong("positions")}"))}
         }}
@@ -106,7 +120,7 @@ class CommercialPanel(private val activity:Activity,private val api:CustomerApi,
             2->assignments(base)
             3->fleets(base)
             4->plan(base)
-            5->confirm(bi("Habilitar compras","Enable purchases"),bi("Solo para una cuenta individual verificada. No habilites la cuenta común de probadores.","Only for a verified individual account. Do not enable the shared tester account.")){load({call("$base/paid-plans","PUT",JSONObject().put("enabled",true))}){message(bi("Compras permitidas cuando el proveedor esté habilitado.","Purchases allowed when provider is enabled."))}}
+            5->confirm(bi("Habilitar compras","Enable purchases"),bi("Solo para una cuenta individual activada. Se aplicarán los límites del plan y el rastreo requerirá una mensualidad vigente. No habilites cuentas de prueba.","Only for an activated individual account. Plan limits apply and tracking requires an active subscription. Do not enable tester accounts.")){load({call("$base/paid-plans","PUT",JSONObject().put("enabled",true).put("managedAccess",true))}){message(bi("Compras permitidas cuando el proveedor esté habilitado.","Purchases allowed when provider is enabled."))}}
             6->confirm(bi("Bloquear nuevas compras","Block new purchases"),bi("No cancela una suscripción ni detiene el GPS.","This does not cancel a subscription or stop GPS.")){load({call("$base/paid-plans","PUT",JSONObject().put("enabled",false))}){message(bi("Nuevas compras bloqueadas.","New purchases blocked."))}}
         }}
     }

@@ -1,4 +1,5 @@
 'use strict';
+const {serviceAllowed}=require('./plan-access-sql.cjs');
 const ageLimit=5*60_000;
 const futureLimit=30_000;
 const toMs=value=>value==null?NaN:new Date(value).getTime();
@@ -37,7 +38,7 @@ async function scanSignalAlerts(pool,now=Date.now()){
    await c.query('BEGIN');
    const {rows}=await c.query(`SELECT r.id,r.vehicle_id,r.silence_minutes,r.configured_at,r.state
       FROM public.vehicle_alert_rules r JOIN public.customer_accounts a ON a.id=r.customer_id
-      WHERE r.kind='signal' AND r.enabled AND a.active AND r.id>$1
+      WHERE r.kind='signal' AND r.enabled AND a.active AND r.id>$1 AND ${serviceAllowed('r.customer_id','advanced')}
       ORDER BY r.id LIMIT 100 FOR UPDATE OF r SKIP LOCKED`,[after]);
    count=rows.length;
    if(count){

@@ -1,4 +1,5 @@
 'use strict';
+const {serviceAllowed}=require('./lib/plan-access-sql.cjs');
 const express=require('express');
 const crypto=require('node:crypto');
 const fs=require('node:fs');
@@ -70,6 +71,7 @@ async function dispatchPush(db,send){
   JOIN vehicle_alert_rules rule ON rule.customer_id=p.customer_id AND rule.enabled
   JOIN vehicle_alert_events e ON e.rule_id=rule.id AND e.created_at>=p.starts_at AND e.created_at>now()-interval '5 minutes' AND e.read_at IS NULL
   WHERE a.active AND s.revoked_at IS NULL AND s.expires_at>now() AND (p.mute_until IS NULL OR p.mute_until<=now())
+    AND ${serviceAllowed('p.customer_id','advanced')}
     AND NOT EXISTS (SELECT 1 FROM push_deliveries d WHERE d.registration_id=p.id AND d.event_id=e.id)
   ORDER BY e.id,p.id LIMIT 20
  ), claimed AS (
@@ -82,7 +84,7 @@ async function dispatchPush(db,send){
    JOIN customer_sessions s ON s.id=p.session_id AND s.customer_id=p.customer_id AND s.revoked_at IS NULL AND s.expires_at>now()
    JOIN vehicle_alert_events e ON e.id=$2 AND e.read_at IS NULL AND e.created_at>=p.starts_at
    JOIN vehicle_alert_rules rule ON rule.id=e.rule_id AND rule.customer_id=p.customer_id AND rule.enabled
-   WHERE p.id=$1 AND (p.mute_until IS NULL OR p.mute_until<=now())`,[d.registration_id,d.event_id]);
+   WHERE p.id=$1 AND ${serviceAllowed('p.customer_id','advanced')} AND (p.mute_until IS NULL OR p.mute_until<=now())`,[d.registration_id,d.event_id]);
   if(!target.rowCount)continue;
   let result='failed';try{result=await send(target.rows[0].fid,target.rows[0].binding);}catch{}
   if(result==='sent')sent++;

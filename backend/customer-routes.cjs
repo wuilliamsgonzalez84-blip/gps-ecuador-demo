@@ -8,6 +8,8 @@ const {mountVehicleServiceRoutes}=require('./vehicle-service-routes.cjs');
 const {mountSetupRoute,mountCommercialRoutes}=require('./commercial-routes.cjs');
 const {mountPublicShareRoutes,mountPrivateShareRoutes}=require('./share-routes.cjs');
 const {mountRecoveryRoutes}=require('./recovery-routes.cjs');
+const {mountSignupRoutes}=require('./signup-routes.cjs');
+const {entitlements,requiredFeature}=require('./plan-access.cjs');
 const {mountPushRoutes}=require('./push-routes.cjs');
 const {loginWithMfa,mountMfaRoutes}=require('./mfa-routes.cjs');
 const {keyFromEnv}=require('./lib/mfa.cjs');
@@ -35,6 +37,7 @@ function createCustomerRoutes(db,options={}){
   mountPaidPublic(router,db,paid.stripe);
   mountSetupRoute(router,db);
   mountRecoveryRoutes(router,db,options.recoveryMailer);
+  mountSignupRoutes(router,db,{enabled:options.signupEnabled,send:options.signupMailer??options.recoveryMailer});
   mountPublicShareRoutes(router,db);
   router.post('/login',express.json({limit:'4kb'}),async(req,res)=>{
     const {email,password,secondFactor}=req.body||{};
@@ -48,12 +51,14 @@ function createCustomerRoutes(db,options={}){
     const h=req.get('authorization')||'';
     if(!/^Bearer [a-f0-9]{64}$/.test(h))return res.status(401).json({error:'Unauthorized'});
     try{
-      const r=await db.query('SELECT s.id,s.customer_id,a.role FROM customer_sessions s JOIN customer_accounts a ON a.id=s.customer_id WHERE s.token_hash=$1 AND s.expires_at>now() AND s.revoked_at IS NULL AND a.active=true',[hash(h.slice(7))]);
+      const r=await db.query('SELECT s.id,s.customer_id,a.role,pa.managed_access,(SELECT plan_id FROM paid_plan_orders WHERE customer_id=s.customer_id AND status=\'active\' AND verified_at IS NOT NULL AND renewal_at>now() LIMIT 1) AS active_plan FROM customer_sessions s JOIN customer_accounts a ON a.id=s.customer_id LEFT JOIN paid_plan_accounts pa ON pa.customer_id=a.id WHERE s.token_hash=$1 AND s.expires_at>now() AND s.revoked_at IS NULL AND a.active=true',[hash(h.slice(7))]);
       if(!r.rows.length)return res.status(401).json({error:'Unauthorized'});
-      req.customerId=r.rows[0].customer_id;req.sessionId=r.rows[0].id;req.customerRole=r.rows[0].role;next();
+      req.customerId=r.rows[0].customer_id;req.sessionId=r.rows[0].id;req.customerRole=r.rows[0].role;req.entitlements=entitlements(r.rows[0],req.customerRole);next();
     }catch(e){console.error('Session lookup error',e.code||e.message);res.status(503).json({error:'Service unavailable'})}
   }
   router.use(auth);
+  router.get('/entitlements',(req,res)=>res.json(req.entitlements));
+  router.use((req,res,next)=>{if(req.entitlements.managed&&/^\/billing(?:\/|$)/i.test(req.path))return res.status(403).json({error:'Use commercial paid plans',code:'PLAN_REQUIRED'});const feature=requiredFeature(req.path,req.method);if(feature&&!req.entitlements[feature])return res.status(403).json({error:'Active subscription with this feature required',code:'PLAN_REQUIRED'});next();});
   mountMfaRoutes(router,db,verify,mfaKey);
   mountPrivateShareRoutes(router,db);
   mountPushRoutes(router,db,options.pushEnabled===true);
