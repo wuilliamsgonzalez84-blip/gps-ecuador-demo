@@ -6,6 +6,7 @@ const {Pool} = require('pg');
 const customerRoutes = require('./customer-routes.cjs');
 const {createFcmSender,dispatchPush}=require('./push-routes.cjs');
 const {generateDueReports}=require('./vehicle-service-routes.cjs');
+const {configuredPaidProviders,reconcilePaidPlans}=require('./paid-plans.cjs');
 const required=['PGHOST','PGDATABASE','PGUSER','PGPASSWORD'];
 if(required.some(k=>!process.env[k])) throw Error('Missing PostgreSQL configuration');
 const port=Number(process.env.CUSTOMER_API_PORT||8091);
@@ -45,7 +46,9 @@ app.post(['/api/customer/login','/api/customer/setup-password'],express.json({li
   next();
 });
 let sender=null;try{sender=createFcmSender();}catch{console.error('Push configuration unavailable');}
-app.use('/api/customer',customerRoutes(db,{pushEnabled:!!sender}));
+const paidProviders=configuredPaidProviders();
+app.use('/api/customer',customerRoutes(db,{pushEnabled:!!sender,paidProviders}));
+let reconciling=false;const billingTimer=setInterval(async()=>{if(reconciling)return;reconciling=true;try{await reconcilePaidPlans(db,paidProviders);}catch{console.error('Paid billing reconciliation unavailable');}finally{reconciling=false;}},60000);billingTimer.unref();
 let dispatching=false;const pushTimer=setInterval(async()=>{if(!sender||dispatching)return;dispatching=true;try{await dispatchPush(db,sender);}catch{console.error('Push dispatch unavailable');}finally{dispatching=false;}},15000);pushTimer.unref();
 let generatingReports=false;
 async function reportsTick(){if(generatingReports)return;generatingReports=true;try{await generateDueReports(db);}catch{console.error('Scheduled reports unavailable');}finally{generatingReports=false;}}

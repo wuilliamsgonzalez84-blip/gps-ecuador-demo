@@ -9,8 +9,8 @@ android {
         applicationId = "ec.gpsecuador.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.2.9"
+        versionCode = 14
+        versionName = "0.3.0"
         val firebaseValues = mapOf("google_app_id" to "GPS_FIREBASE_APP_ID", "gcm_defaultSenderId" to "GPS_FIREBASE_SENDER_ID", "google_api_key" to "GPS_FIREBASE_API_KEY", "project_id" to "GPS_FIREBASE_PROJECT_ID")
         if (firebaseValues.values.all { !System.getenv(it).isNullOrBlank() }) {
             firebaseValues.forEach { (resource, variable) -> resValue("string", resource, System.getenv(variable)) }
@@ -42,6 +42,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
     implementation("com.google.firebase:firebase-messaging")
+    implementation("com.android.billingclient:billing:8.3.0")
 }
 
 // Kotlin 2.3: keep bytecode aligned with Java 17.

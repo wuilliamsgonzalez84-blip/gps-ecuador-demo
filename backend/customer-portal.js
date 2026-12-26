@@ -16,7 +16,7 @@
   el('recovery').hidden=true;el('openRecovery').disabled=false;
  }
  function closeLocal(message=''){
-  token=null;epoch++;busy=false;clearRecovery();el('auth').hidden=false;el('dashboard').hidden=true;el('logout').hidden=true;el('login').disabled=false;el('refresh').disabled=false;el('password').value='';el('secondFactor').value='';el('secondFactorWrap').hidden=true;el('email').value='';el('loginNotice').textContent=message;el('vehicles').replaceChildren();clearDetails();clearRouteDraft();el('driveLimit').value='100';
+  token=null;epoch++;busy=false;clearRecovery();clearPaid();el('auth').hidden=false;el('dashboard').hidden=true;el('logout').hidden=true;el('login').disabled=false;el('refresh').disabled=false;el('password').value='';el('secondFactor').value='';el('secondFactorWrap').hidden=true;el('email').value='';el('loginNotice').textContent=message;el('vehicles').replaceChildren();clearDetails();clearRouteDraft();el('driveLimit').value='100';
  }
  function clearRouteDraft(){el('routeName').value='';el('routePoints').value='';el('routeWidth').value='300';el('routeNotice').textContent='';}
  function clearDetails(){
@@ -29,6 +29,38 @@
   if(!r.ok){const e=Error('HTTP '+r.status);e.status=r.status;throw e;}
   return r.status===204?null:r.json();
  }
+ function clearPaid(){el('paidOptions')?.replaceChildren();if(el('paidStatus'))el('paidStatus').textContent='Consulta tus opciones de contratación.';}
+ async function refreshPaid(){
+  if(!token)return;const s=token,run=epoch,status=el('paidStatus'),options=el('paidOptions');if(!status||!options)return;
+  options.replaceChildren();status.textContent='Consultando…';
+  try{
+   const data=await api('/paid-plans/status','GET',undefined,s);if(s!==token||run!==epoch)return;
+   const order=data.order,existing=order&&['pending','active','past_due'].includes(order.status);
+   const labels={pending:'Pendiente de confirmación',active:'Mensualidad confirmada',past_due:'Revisar pago',expired:'Vencida',canceled:'Cancelada'};
+   status.textContent=order?(labels[order.status]||order.status)+(order.renewalAt?' · Hasta '+stamp(order.renewalAt):''):'Sin suscripción registrada.';
+   if(order?.provider==='stripe'&&['active','past_due','canceled'].includes(order.status)){
+    const manage=document.createElement('button');manage.textContent='Gestionar facturación y cancelar renovación';manage.addEventListener('click',()=>openPaid('/paid-plans/stripe/portal',undefined,'https://billing.stripe.com',manage));options.append(manage);
+   }
+   if(!data.eligible){status.textContent+=' · Necesitas una cuenta comercial individual activada para contratar.';return;}
+   if(!data.stripeAvailable){status.textContent+=' · Compras web aún no habilitadas.';return;}
+   if(existing&&(order.provider!=='stripe'||order.status!=='pending'))return;
+   for(const plan of data.plans||[]){
+    if(existing&&order.planId!==plan.id)continue;
+    const btn=document.createElement('button'),price=(plan.monthlyCents/100).toFixed(2);
+    btn.textContent=plan.name+' · USD '+price+'/mes · '+plan.vehicles+' vehículo(s)';
+    btn.addEventListener('click',()=>{
+     if(window.confirm('Contratar '+plan.name+' por USD '+price+' cada mes con renovación automática. Equipo, instalación y SIM/datos no incluidos. Los impuestos aplicables se muestran antes de confirmar. Puedes gestionar o cancelar la renovación desde el portal de facturación. ¿Continuar?'))
+      void openPaid('/paid-plans/stripe/checkout',{planId:plan.id,expectedMonthlyCents:plan.monthlyCents,consent:true},'https://checkout.stripe.com',btn);
+    });const p=document.createElement('p');p.append(btn);options.append(p);
+   }
+  }catch{if(s===token&&run===epoch)status.textContent='No se pudo consultar la contratación. Intenta de nuevo.';}
+ }
+ async function openPaid(path,body,origin,btn){
+  if(!token||btn.disabled)return;const s=token,run=epoch;btn.disabled=true;
+  try{const r=await api(path,'POST',body,s);if(s!==token||run!==epoch)return;const u=new URL(r.url);if(u.origin!==origin||u.username||u.password)throw Error('Invalid billing URL');window.location.assign(u.href);}
+  catch{if(s===token&&run===epoch){el('paidStatus').textContent='No se pudo abrir el pago. Consulta el estado antes de volver a pagar.';btn.disabled=false;}}
+ }
+ el('paidRefresh')?.addEventListener('click',()=>void refreshPaid());
  function table(id,rows,empty){
   const node=el(id);node.replaceChildren();
   if(!rows.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=4;td.textContent=empty;tr.append(td);node.append(tr);return;}

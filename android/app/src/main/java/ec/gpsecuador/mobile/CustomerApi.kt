@@ -69,6 +69,9 @@ class CustomerApi(private val baseUrl: String) {
         request("/api/customer/phone-position", "POST", JSONObject().put("vehicleId", vehicleId).put("latitude", latitude).put("longitude", longitude).put("recordedAt", recordedAt), token)
     fun history(token: String, vehicleId: Int, from: String, to: String): JSONObject =
         request("/api/customer/history?vehicleId=$vehicleId&from=${URLEncoder.encode(from, "UTF-8")}&to=${URLEncoder.encode(to, "UTF-8")}", token = token)
+    fun paidPlansStatus(token:String):JSONObject = request("/api/customer/paid-plans/status",token=token)
+    fun preparePlayPurchase(token:String,planId:String):JSONObject = request("/api/customer/paid-plans/play/prepare","POST",JSONObject().put("planId",planId).put("consent",true),token)
+    fun verifyPlayPurchase(token:String,order:String,purchaseToken:String):JSONObject = request("/api/customer/paid-plans/play/verify","POST",JSONObject().put("orderId",order).put("purchaseToken",purchaseToken),token)
     fun billingStatus(token: String): JSONObject = request("/api/customer/billing/status", token=token)
     fun testCheckout(token: String, cents: Int): JSONObject = request("/api/customer/billing/checkout","POST",JSONObject().put("testOnly",true).put("consent",true).put("expectedMonthlyCents",cents),token)
     fun cancelTestSubscription(token: String): JSONObject = request("/api/customer/billing/cancel","POST",JSONObject().put("testOnly",true).put("consent",true),token)

@@ -13,6 +13,7 @@ const {loginWithMfa,mountMfaRoutes}=require('./mfa-routes.cjs');
 const {keyFromEnv}=require('./lib/mfa.cjs');
 const {mountFleetAccessRoutes}=require('./fleet-access-routes.cjs');
 const {stripeTestProvider,mountBillingPublic,mountBillingPrivate}=require('./billing-routes.cjs');
+const {configuredPaidProviders,mountPaidPublic,mountPaidPrivate}=require('./paid-plans.cjs');
 const {promisify}=require('node:util');
 const scrypt=promisify(crypto.scrypt);
 const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
@@ -30,6 +31,8 @@ function createCustomerRoutes(db,options={}){
   router.get('/portal-icon.png',(_req,res)=>{res.type('image/png').sendFile(path.join(__dirname,'customer-portal-icon.png'));});
   const billing=options.billingProvider===undefined?stripeTestProvider():options.billingProvider;
   mountBillingPublic(router,db,billing);
+  const paid=options.paidProviders??configuredPaidProviders();
+  mountPaidPublic(router,db,paid.stripe);
   mountSetupRoute(router,db);
   mountRecoveryRoutes(router,db,options.recoveryMailer);
   mountPublicShareRoutes(router,db);
@@ -56,6 +59,7 @@ function createCustomerRoutes(db,options={}){
   mountPushRoutes(router,db,options.pushEnabled===true);
   mountFleetAccessRoutes(router,db);
   mountBillingPrivate(router,db,billing);
+  mountPaidPrivate(router,db,paid);
   mountAlertRoutes(router,db);
   mountOperationsRoutes(router,db);
   mountVehicleServiceRoutes(router,db);

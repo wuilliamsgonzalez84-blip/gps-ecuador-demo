@@ -39,9 +39,9 @@ internal object PublicPlansScreen {
                 setTextColor(ink)
             }, LinearLayout.LayoutParams(-1, -2))
             card.addView(Button(activity).apply {
-                text = bi("Consultar plan", "Ask about plan")
+                text = bi("Iniciar sesión para contratar", "Sign in to subscribe")
                 tag = if (plan == LaunchPlans.SENTINEL) BrandUi.Action.PRIMARY else BrandUi.Action.SECONDARY
-                setOnClickListener { onInquiry(plan) }
+                setOnClickListener { dialog.dismiss(); onInquiry(plan) }
             }, LinearLayout.LayoutParams(-1, -2))
         }
         content.addView(TextView(activity).apply {

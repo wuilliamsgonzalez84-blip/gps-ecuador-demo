@@ -28,7 +28,7 @@
 <form id="loginForm"><label for="email">Correo electrónico</label><input id="email" type="email" required maxlength="254" autocomplete="username"><label for="password">Contraseña</label><input id="password" type="password" required maxlength="1024" autocomplete="current-password"><div id="secondFactorWrap" hidden><label for="secondFactor">Código de verificación o recuperación</label><input id="secondFactor" type="password" maxlength="40" autocomplete="one-time-code" spellcheck="false"></div><p><button id="login">Iniciar sesión</button></p></form>
 <button id="openRecovery" type="button" class="secondary">¿Olvidaste tu contraseña? / Recuperar cuenta</button>
 <details class="muted"><summary>Instalar en iPhone o iPad</summary><p>Abre este portal en Safari, toca Compartir y elige Añadir a pantalla de inicio. No es una aplicación nativa; necesitas conexión para consultar vehículos.</p></details>
-<p id="loginNotice" role="status" class="error"></p>
+<details><summary>Planes GPS Ecuador Pro</summary><p>Ruta Esencial: USD 7.99/mes · 1 vehículo.</p><p>Centinela 360: USD 10.99/mes · 1 vehículo.</p><p>Flota Élite: USD 42.45/mes · 5 vehículos (USD 8.49 por vehículo).</p><p>Equipo, instalación y SIM/datos se cobran por separado. Para contratar, solicita una cuenta comercial individual a <a href="mailto:wallynconsctructiom@gmail.com">soporte GPS Ecuador</a> e inicia sesión.</p></details><p id="loginNotice" role="status" class="error"></p>
 </section>
 <section id="recovery" class="card login" hidden>
 <h1>Recuperar cuenta</h1>
@@ -40,6 +40,7 @@
 </section>
 <section id="dashboard" hidden>
 <h1>Mis vehículos</h1>
+<section class="card"><h2>Plan y mensualidad</h2><p id="paidStatus" role="status">Consulta tus opciones de contratación.</p><div id="paidOptions"></div><button id="paidRefresh" type="button" class="secondary">Consultar planes y estado de pago</button><p class="private">Renovación mensual. Equipo, instalación y SIM/datos móviles se cobran por separado. La confirmación del pago no sustituye el registro e instalación del GPS.</p></section>
 <div class="card toolbar"><div><label for="vehicles">Vehículo autorizado</label><select id="vehicles"></select></div><div><label for="period">Período de consulta</label><select id="period"><option value="1">24 horas</option><option value="7">7 días</option><option value="30">30 días</option></select></div><button id="refresh">Actualizar</button></div>
 <p id="notice" role="status" class="notice"></p><p id="refreshTime" class="private"></p>
 <section class="card"><h2>Centro de control</h2><p id="controlCounts" class="metric"></p><p class="private">Estados de la última posición, no una confirmación de la situación actual.</p><div class="tablewrap"><table><thead><tr><th>Vehículo</th><th>Movimiento</th><th>GPS</th><th>Último reporte</th></tr></thead><tbody id="controlRows"></tbody></table></div></section>

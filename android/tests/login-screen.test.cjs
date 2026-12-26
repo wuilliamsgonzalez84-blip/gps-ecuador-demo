@@ -78,8 +78,8 @@ test('public launch prices are in cents, clearly per vehicle and informational',
   assert.match(catalog,/SENTINEL\("Centinela 360", 1099\)/);
   assert.match(catalog,/FLEET\("Flota Élite", 849\)/);
   assert.match(catalog,/Desde 5 vehículos/);
-  assert.match(catalog,/Equipo GPS e instalación se cotizan por separado/);
-  assert.match(catalog,/No se realiza ningún cobro/);
+  assert.match(catalog,/Equipo GPS, instalación y SIM/);
+  assert.match(catalog,/El precio definitivo/);
 });
 
 test('the two personal plans explicitly specify one vehicle',()=>{
